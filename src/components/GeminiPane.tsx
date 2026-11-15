@@ -41,9 +41,6 @@ export default function GeminiPane({ ai, onBack }: { ai: Ai; onBack: () => void 
       </header>
 
       <div className="flex-1 space-y-2 overflow-y-auto p-4">
-        <p className="rounded-xl bg-navy-900 p-3 text-center text-xs text-silver-500">
-          Your messages here are sent to Google's AI service to get an answer. Answers can be wrong. Do not share passwords or private details.
-        </p>
         {ai.msgs.map((m) => (
           <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             <div className={`max-w-[85%] rounded-2xl px-4 py-2 ${m.role === 'user' ? 'rounded-br-sm bg-bubble text-white' : 'rounded-bl-sm bg-silver-100 text-navy-950'}`}>
