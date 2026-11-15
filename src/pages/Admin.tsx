@@ -16,6 +16,15 @@ async function squareLogo(file: File, size = 512): Promise<Blob> {
 
 type Phase = 'loading' | 'denied' | 'enroll' | 'verify' | 'ready'
 
+const DEFAULT_OWNER_INFO = `Songjog অ্যাপের মালিক ও প্রতিষ্ঠাতা: এখলাছুর রহমান মুন্সি (Ekhlasur Rahman Munshi)। তিনি বাংলাদেশের একজন তরুণ উদ্যোক্তা ও শিক্ষার্থী, জন্ম ২০০৭ সালে।
+শিক্ষা: বাঁশতলী এস অ্যান্ড ই একাডেমি সরকারি প্রাথমিক বিদ্যালয় থেকে প্রাথমিক শিক্ষা; অলিতলা ফাজিল ডিগ্রি মাদ্রাসা থেকে দাখিল (GPA 4.31) ও আলিম (GPA 4.09); বর্তমানে ফাজিল প্রথম বর্ষে এবং লাকসাম নবাব ফয়েজুন্নেছা সরকারি কলেজে রাষ্ট্রবিজ্ঞানে স্নাতক পর্যায়ে অধ্যয়নরত।
+আগ্রহ: রাষ্ট্রবিজ্ঞান, ইসলামি জ্ঞান, প্রযুক্তি, কৃত্রিম বুদ্ধিমত্তা ও উদ্যোক্তা উন্নয়ন।
+রাজনীতি: জাকের পার্টির আদর্শ ও সাংগঠনিক কার্যক্রমের সঙ্গে যুক্ত। ভবিষ্যতে কুমিল্লা-৮ (বরুড়া) আসন থেকে জাকের পার্টির প্রার্থী হিসেবে জাতীয় সংসদ নির্বাচনে অংশ নেওয়ার স্বপ্ন লালন করেন।
+উদ্যোগ: DamDor (নিত্যপ্রয়োজনীয় পণ্য ও সেবার নির্ভরযোগ্য মূল্য জানার ডিজিটাল প্ল্যাটফর্ম); ZP Digital (জাকের পার্টির ইতিহাস, তথ্য, বই, কমিটি, ঘোষণা ও ভিডিওর বিজ্ঞাপনমুক্ত ডিজিটাল প্ল্যাটফর্ম; স্লোগান: সত্য তরিকার প্রচারে ZP Digital); বিপণি (Biponi) (পণ্য ও ব্যবসাপ্রতিষ্ঠানের ডিজিটাল মার্কেটপ্লেসের পরিকল্পনা); Songjog (ডিজিটাল যোগাযোগ ও মেসেজিং প্ল্যাটফর্ম); ZP.AI ও Master AI Agent (কৃত্রিম বুদ্ধিমত্তাভিত্তিক সেবা ও স্বয়ংক্রিয় কার্যক্রম)।
+সৃজনশীলতা: MER Munshi নামের ফেসবুক পেজে মোটিভেশনাল কনটেন্ট তৈরি করেন। আগ্রহ ভিডিও নির্মাণ, গ্রাফিক ডিজাইন, AI কনটেন্ট, বক্তব্য ও ডিজিটাল মিডিয়া।
+লক্ষ্য: সফল ও আর্থিকভাবে স্বাবলম্বী উদ্যোক্তা হওয়া, নিজস্ব প্রযুক্তি ও AI প্রতিষ্ঠান গড়া, ইসলামি জ্ঞান ও আদর্শিক জীবন গঠন, দক্ষ বক্তা ও সংগঠক হওয়া, দেশ ও মানুষের কল্যাণে কাজ করা।
+জীবনের মূলমন্ত্র: "স্বপ্ন দেখব, জ্ঞান অর্জন করব, পরিশ্রম করব এবং নিজের কর্মের মাধ্যমে দেশ ও মানুষের কল্যাণে অবদান রাখব।"`
+
 export default function Admin() {
   const [phase, setPhase] = useState<Phase>('loading')
   const [factorId, setFactorId] = useState('')
@@ -34,6 +43,7 @@ export default function Admin() {
   const [anns, setAnns] = useState<any[]>([])
   const [annText, setAnnText] = useState('')
   const [welcome, setWelcome] = useState('')
+  const [ownerInfo, setOwnerInfo] = useState('')
   const [busy, setBusy] = useState(false)
   const fx = useFeatures()
 
@@ -47,15 +57,17 @@ export default function Admin() {
     if (bad) { setErr(bad.message); return }
     setStats(s.data); setUsers((u.data ?? []) as any[]); setReports((r.data ?? []) as any[]); setAudit((a.data ?? []) as any[])
     setRet(String((s.data as any)?.retention_days ?? 0))
-    const [b, an, w] = await Promise.all([
+    const [b, an, w, oi] = await Promise.all([
       sb.rpc('get_branding'),
       sb.from('announcements').select('id, body, created_at').order('created_at', { ascending: false }).limit(20),
       sb.rpc('get_welcome'),
+      sb.rpc('admin_get_ai_info'),
     ])
     const br = b.data as any
     if (br) { setBrandName(br.name ?? ''); setLogoPath(br.logo_path ?? '') }
     setAnns((an.data ?? []) as any[])
     setWelcome(typeof w.data === 'string' ? w.data : '')
+    setOwnerInfo(typeof oi.data === 'string' && oi.data ? oi.data : DEFAULT_OWNER_INFO)
     setPhase('ready')
   }, [])
 
@@ -174,6 +186,11 @@ export default function Admin() {
     if (!error) load()
   }
 
+  async function saveOwner() {
+    const { error } = await supabase!.rpc('admin_set_ai_info', { txt: ownerInfo })
+    setNote(error ? error.message : 'Saved. GCM AI will use this when someone asks about the owner.')
+  }
+
   async function postAnn() {
     if (!window.confirm('Send this message to ALL users?')) return
     const { error } = await supabase!.rpc('admin_post_announcement', { msg: annText })
@@ -262,6 +279,14 @@ export default function Admin() {
         <button onClick={runNow} className="btn-ghost flex-1">Run cleanup now</button>
       </div>
       {note && <p className="mt-2 text-sm text-gold-200">{note}</p>}
+
+      <h2 className="mt-8 text-lg text-gold-200">About the owner (GCM AI uses this)</h2>
+      <p className="text-xs text-silver-500">When someone asks GCM AI who owns or made Songjog, it answers from this text. Anyone can ask, so write only what you are happy to share publicly. Press Save to start using it.</p>
+      <textarea className="field mt-2 h-60" maxLength={4000} value={ownerInfo} onChange={(e) => setOwnerInfo(e.target.value)} />
+      <div className="mt-2 flex gap-3">
+        <button onClick={saveOwner} disabled={!ownerInfo.trim()} className="btn-gold flex-1 disabled:opacity-40">Save</button>
+        <button onClick={() => setOwnerInfo(DEFAULT_OWNER_INFO)} className="btn-ghost flex-1">Use default text</button>
+      </div>
 
       <h2 className="mt-8 text-lg text-gold-200">Features (show or hide for users)</h2>
       <p className="text-xs text-silver-500">Switch a feature off to hide it from everyone's app. Users see the change the next time they open the app. Existing messages and data are not deleted.</p>
