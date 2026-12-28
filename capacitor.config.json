@@ -1,0 +1,6 @@
+{
+  "appId": "com.songjog.chat",
+  "appName": "Songjog",
+  "webDir": "dist",
+  "server": { "androidScheme": "https" }
+}
