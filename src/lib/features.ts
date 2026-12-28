@@ -5,6 +5,7 @@ import { supabase } from './supabase'
 export const FEATURES = [
   { key: 'ai', label: 'GCM AI chat', desc: 'The AI chat and its logo button' },
   { key: 'photos', label: 'Sending photos', desc: 'The camera button in chats' },
+  { key: 'image_check', label: 'Photo safety check', desc: 'AI checks every photo for nudity before it is sent. Keep ON.' },
   { key: 'voice', label: 'Voice messages', desc: 'The microphone button in chats' },
   { key: 'reactions', label: 'Reactions', desc: 'Emoji reactions and the double-tap heart' },
   { key: 'seen', label: 'Seen status', desc: 'The green dot when a message is read' },
@@ -26,13 +27,16 @@ let current: Features = (() => {
 })()
 const listeners = new Set<(f: Features) => void>()
 let started = false
+let lastFetch = 0
 
-export async function refreshFeatures() {
+export async function refreshFeatures(force = false) {
   if (!supabase) return
+  if (!force && Date.now() - lastFetch < 300000) return // at most every 5 minutes
   try {
     const { data, error } = await supabase.rpc('get_features')
     if (error || !data) return
     current = data as Features
+    lastFetch = Date.now()
     try { localStorage.setItem(KEY, JSON.stringify(current)) } catch { /* ignore */ }
     listeners.forEach((l) => l(current))
   } catch { /* offline: keep the saved switches */ }
