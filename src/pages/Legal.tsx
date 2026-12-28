@@ -24,6 +24,10 @@ export default function Legal({ kind }: { kind: 'privacy' | 'terms' }) {
           </ul>
           <h2 className="text-lg text-gold-200">Automatic deletion</h2>
           <p>The administrator may turn on automatic deletion of old messages (after 3 days, 10 days or 1 month). When it is on, a notice appears in the app. Deleted messages and their files cannot be recovered.</p>
+          <h2 className="text-lg text-gold-200">Safety checks</h2>
+          <p>Messages are checked automatically and refused if they contain sexual words. Photos are checked by Google's AI for nudity before they are delivered, and a photo that is not allowed is deleted. We keep a note that something was blocked, with the account, but never the message or the photo itself.</p>
+          <h2 className="text-lg text-gold-200">Ads (Android app)</h2>
+          <p>The Android app may show ads from Google AdMob. AdMob may use your device's advertising ID. Ads never appear in the middle of a chat.</p>
           <h2 className="text-lg text-gold-200">AI assistant (GCM AI)</h2>
           <p>If you chat with the AI assistant, the questions you type are sent through our server to Google's AI service to get an answer. On Google's free service, Google may use this content to improve its products and its staff may review it, so do not share passwords or private details. The conversation is saved only on your own device and is removed when you sign out. It is not saved in our database.</p>
           <h2 className="text-lg text-gold-200">Your choices</h2>
@@ -37,6 +41,8 @@ export default function Legal({ kind }: { kind: 'privacy' | 'terms' }) {
           <ul className="list-disc space-y-2 pl-5">
             <li>Be respectful. Do not harass, threaten, scam or impersonate anyone.</li>
             <li>Do not share illegal content or content that exploits or harms children.</li>
+            <li>Sexual content, nudity and sexual talk are not allowed. Messages and photos that break this rule are blocked.</li>
+            <li>Songjog is for people aged 18 and older.</li>
             <li>Do not try to break, overload or gain unauthorized access to the service.</li>
             <li>You are responsible for what you send. Reports may be reviewed by the administrator.</li>
             <li>Accounts that break these rules may be suspended or removed.</li>

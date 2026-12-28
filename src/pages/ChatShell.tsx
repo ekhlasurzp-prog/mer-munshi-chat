@@ -4,6 +4,9 @@ import Avatar from '../components/Avatar'
 import StatusDot from '../components/StatusDot'
 import { requestLastSeen, usePresence } from '../lib/presence'
 import { useAiChat } from '../lib/ai'
+import { isSlowNet } from '../lib/net'
+import SecureImage from '../components/SecureImage'
+import { isNativeApp, maybeShowInterstitial } from '../lib/ads'
 import { refreshFeatures, useFeatures } from '../lib/features'
 import GeminiPane from '../components/GeminiPane'
 import { outboxAll, outboxClear, outboxDelete, outboxPut } from '../lib/outbox'
@@ -17,7 +20,7 @@ type Msg = {
   created_at: string; deleted_at: string | null
   attachment_path: string | null; attachment_name: string | null; attachment_type: string | null
 }
-type Row = Msg & { _pending?: 'sending' | 'failed' }
+type Row = Msg & { _pending?: 'sending' | 'failed'; _error?: string }
 type Conv = { id: string; type: string; username: string; peerId: string | null; avatar: string | null; lastRead: string }
 type Found = { id: string; username: string; avatar_path: string | null }
 type Reacts = Record<string, Record<string, string>>
@@ -27,6 +30,31 @@ const OFFICIAL = 'official'
 const GEMINI = 'gemini'
 const readSeen = () => { try { return localStorage.getItem('mmc-official-seen') || '' } catch { return '' } }
 const fmtDate = (s: string) => new Date(s).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+// Join two lists of messages without duplicates, oldest first
+const unionMsgs = (a: Msg[], b: Msg[]): Msg[] => {
+  const map = new Map<string, Msg>()
+  for (const m of a) map.set(m.id, m)
+  for (const m of b) map.set(m.id, m)
+  return Array.from(map.values()).sort((x, y) => (x.created_at < y.created_at ? -1 : x.created_at > y.created_at ? 1 : 0))
+}
+
+// Shrink a big photo before sending (a phone photo can be 5 MB; this makes it about 150 KB)
+async function shrinkImage(file: File): Promise<{ blob: Blob; name: string; type: string }> {
+  const same = { blob: file as Blob, name: file.name || 'photo.jpg', type: file.type }
+  if (file.size <= 250 * 1024 || !/^image\/(jpeg|png|webp)$/.test(file.type)) return same
+  try {
+    const bmp = await createImageBitmap(file)
+    const scale = Math.min(1, 1280 / Math.max(bmp.width, bmp.height))
+    const c = document.createElement('canvas')
+    c.width = Math.round(bmp.width * scale)
+    c.height = Math.round(bmp.height * scale)
+    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
+    const blob = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', 0.72))
+    if (blob && blob.size < file.size) return { blob, name: 'photo.jpg', type: 'image/jpeg' }
+  } catch { /* send the original */ }
+  return same
+}
+
 const OFFLINE_MSG = 'Photos and voice notes need internet.'
 
 const COLS = 'id,conversation_id,sender_id,body,created_at,deleted_at,attachment_path,attachment_name,attachment_type'
@@ -89,26 +117,30 @@ function Body({ text }: { text: string }) {
   )
 }
 
-// Private files are shown through short-lived signed links
+// Private files. A photo is drawn on a canvas (no image address to save) and opens in an in-app viewer.
+// A voice note has no download button. On a slow connection a file loads only when it is tapped.
 function Attach({ path, type }: { path: string; type: string | null }) {
+  const audio = type?.startsWith('audio/') ?? false
+  const [want, setWant] = useState(() => !isSlowNet())
+  if (!want) {
+    return <button type="button" onClick={(e) => { e.stopPropagation(); setWant(true) }} className="text-xs underline">Tap to load {audio ? 'voice message' : 'photo'}</button>
+  }
+  return audio ? <SecureAudio path={path} /> : <SecureImage path={path} />
+}
+
+function SecureAudio({ path }: { path: string }) {
   const [url, setUrl] = useState('')
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let ok = true
-    setFailed(false)
-    Promise.resolve(supabase?.storage.from('attachments').createSignedUrl(path, 3600))
-      .then((r) => {
-        if (!ok) return
-        if (r?.data) setUrl(r.data.signedUrl); else setFailed(true)
-      })
+    Promise.resolve(supabase?.storage.from('attachments').createSignedUrl(path, 300))
+      .then((r) => { if (!ok) return; if (r?.data) setUrl(r.data.signedUrl); else setFailed(true) })
       .catch(() => { if (ok) setFailed(true) })
     return () => { ok = false }
   }, [path])
-  const audio = type?.startsWith('audio/')
-  if (failed) return <p className="text-xs opacity-70">{audio ? 'Voice message' : 'Photo'} (needs internet)</p>
+  if (failed) return <p className="text-xs opacity-70">Voice message (needs internet)</p>
   if (!url) return <p className="text-xs opacity-70">Loading...</p>
-  if (audio) return <audio controls src={url} className="max-w-full" />
-  return <a href={url} target="_blank" rel="noreferrer"><img src={url} alt="Photo" className="max-h-64 rounded-lg" /></a>
+  return <audio controls controlsList="nodownload noplaybackrate" preload="none" src={url} onContextMenu={(e) => e.preventDefault()} className="max-w-full" />
 }
 
 export default function ChatShell() {
@@ -136,6 +168,9 @@ export default function ChatShell() {
   const [seenAt, setSeenAt] = useState(readSeen)
   const [tab, setTab] = useState<'chats' | 'contacts'>('chats')
   const [pending, setPending] = useState<OutItem[]>([])
+  const [oldDone, setOldDone] = useState<Record<string, boolean>>({})
+  const [loadingOld, setLoadingOld] = useState(false)
+  const [checking, setChecking] = useState(false)
   const [visible, setVisible] = useState(true)
   const [topMenu, setTopMenu] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
@@ -153,17 +188,26 @@ export default function ChatShell() {
   const meRef = useRef<string | null>(null)
   const lastMarked = useRef<Record<string, string>>({})
   const flushing = useRef(false)
+  const lastLoad = useRef(0)
+  const staticAt = useRef(0)
+  const staticRef = useRef<{ nicks: Record<string, string>; anns: Ann[]; contacts: Contact[]; joined: string; welcome: string }>({ nicks: {}, anns: [], contacts: [], joined: '', welcome: '' })
+  const msgsRef = useRef<Msg[]>([])
+  const opened = useRef<Record<string, boolean>>({})
+  const skipScroll = useRef(false)
+  const hadChat = useRef(false)
   const recRef = useRef<MediaRecorder | null>(null)
   const recChunks = useRef<Blob[]>([])
   const recCancelled = useRef(false)
   const recTimer = useRef<number | undefined>(undefined)
   convsRef.current = convs
+  msgsRef.current = msgs
   activeRef.current = active
   meRef.current = me
 
   // Phone Back button: opening a chat adds one history step, Back closes it
   const pushed = useRef(false)
   function openPane(id: string) {
+    hadChat.current = true
     if (!pushed.current) { window.history.pushState({ mmc: 1 }, ''); pushed.current = true }
     setActive(id)
   }
@@ -220,47 +264,58 @@ export default function ChatShell() {
         }
       })
 
-      const [m, n, b, rx, ret, an, pf, wl, ct, ad] = await Promise.all([
-        sb.from('messages').select(COLS).order('created_at', { ascending: false }).limit(500),
-        sb.from('nicknames').select('target_id, nickname').eq('owner_id', uid),
-        sb.from('blocks').select('blocked_id').eq('blocker_id', uid),
-        sb.from('reactions').select('message_id, user_id, emoji').limit(3000),
-        sb.rpc('get_retention'),
-        sb.from('announcements').select('id, body, created_at').order('created_at', { ascending: false }).limit(30),
-        sb.from('profiles').select('created_at').eq('id', uid).maybeSingle(),
-        sb.rpc('get_welcome'),
-        sb.from('contacts').select('contact_id').eq('owner_id', uid),
-        sb.rpc('am_i_admin'),
+      // Things that rarely change are asked for only every 10 minutes
+      const needStatic = Date.now() - staticAt.current > 600000
+      const [m, st] = await Promise.all([
+        sb.from('messages').select(COLS).order('created_at', { ascending: false }).limit(200),
+        needStatic
+          ? Promise.all([
+              sb.from('nicknames').select('target_id, nickname').eq('owner_id', uid),
+              sb.from('blocks').select('blocked_id').eq('blocker_id', uid),
+              sb.rpc('get_retention'),
+              sb.from('announcements').select('id, body, created_at').order('created_at', { ascending: false }).limit(30),
+              sb.from('profiles').select('created_at').eq('id', uid).maybeSingle(),
+              sb.rpc('get_welcome'),
+              sb.from('contacts').select('contact_id').eq('owner_id', uid),
+              sb.rpc('am_i_admin'),
+            ])
+          : Promise.resolve(null),
       ])
       if (m.error) { setOnline(false); return }
-      const msgList = ((m.data ?? []) as Msg[]).reverse()
-      const nk: Record<string, string> = {}
-      for (const x of (n.data ?? []) as any[]) nk[x.target_id] = x.nickname
-      const bk: Record<string, boolean> = {}
-      for (const x of (b.data ?? []) as any[]) bk[x.blocked_id] = true
-      const rr: Reacts = {}
-      for (const x of (rx.data ?? []) as any[]) {
-        if (!rr[x.message_id]) rr[x.message_id] = {}
-        rr[x.message_id][x.user_id] = x.emoji
-      }
-      const annList = (an.data ?? []) as Ann[]
-      let contactList: Contact[] = []
-      const cids = ((ct.data ?? []) as any[]).map((x) => x.contact_id)
-      if (cids.length) {
-        const { data: cp } = await sb.from('profiles').select('id, username, avatar_path').in('id', cids)
-        contactList = ((cp ?? []) as any[]).map((x) => ({ id: x.id, username: x.username, avatar: x.avatar_path }))
-      }
-      const joinedAt = (pf.data as any)?.created_at ?? ''
-      const welcomeText = typeof wl.data === 'string' ? wl.data : ''
+      const fresh = ((m.data ?? []) as Msg[]).reverse()
+      // Fewer than 200 means we have every message. Otherwise keep older messages already loaded.
+      const merged = fresh.length < 200 ? fresh : unionMsgs(msgsRef.current.filter((x) => x.created_at < fresh[0].created_at), fresh)
 
-      setConvs(convList); setPeerRead(pr); setMsgs(msgList); setNicks(nk); setBlocked(bk)
-      setReactions(rr); setAnns(annList); setContacts(contactList); setJoined(joinedAt); setWelcome(welcomeText)
-      setRetention(typeof ret.data === 'number' ? ret.data : null)
-      setIsAdmin(ad.data === true)
+      if (st) {
+        const [n, b, ret, an, pf, wl, ct, ad] = st
+        const nk: Record<string, string> = {}
+        for (const x of (n.data ?? []) as any[]) nk[x.target_id] = x.nickname
+        const bk: Record<string, boolean> = {}
+        for (const x of (b.data ?? []) as any[]) bk[x.blocked_id] = true
+        let contactList: Contact[] = []
+        const cids = ((ct.data ?? []) as any[]).map((x) => x.contact_id)
+        if (cids.length) {
+          const { data: cp } = await sb.from('profiles').select('id, username, avatar_path').in('id', cids)
+          contactList = ((cp ?? []) as any[]).map((x) => ({ id: x.id, username: x.username, avatar: x.avatar_path }))
+        }
+        staticRef.current = {
+          nicks: nk, anns: (an.data ?? []) as Ann[], contacts: contactList,
+          joined: (pf.data as any)?.created_at ?? '', welcome: typeof wl.data === 'string' ? wl.data : '',
+        }
+        staticAt.current = Date.now()
+        setNicks(nk); setBlocked(bk); setAnns(staticRef.current.anns); setContacts(contactList)
+        setJoined(staticRef.current.joined); setWelcome(staticRef.current.welcome)
+        setRetention(typeof ret.data === 'number' ? ret.data : null)
+        setIsAdmin(ad.data === true)
+      }
+
+      setConvs(convList); setPeerRead(pr); setMsgs(merged)
       setOnline(true)
+      lastLoad.current = Date.now()
+      const sr = staticRef.current
       writeCache({
-        uid, convs: convList, msgs: msgList, nicks: nk, peerRead: pr, anns: annList,
-        contacts: contactList, joined: joinedAt, welcome: welcomeText,
+        uid, convs: convList, msgs: merged, nicks: sr.nicks, peerRead: pr, anns: sr.anns,
+        contacts: sr.contacts, joined: sr.joined, welcome: sr.welcome,
       })
     } catch {
       setOnline(false)
@@ -279,9 +334,10 @@ export default function ChatShell() {
         setMe(cached.uid); setConvs(cached.convs); setMsgs(cached.msgs)
         setNicks(cached.nicks); setPeerRead(cached.peerRead); setAnns(cached.anns)
         setContacts(cached.contacts ?? []); setJoined(cached.joined ?? ''); setWelcome(cached.welcome ?? '')
+        staticRef.current = { nicks: cached.nicks, anns: cached.anns, contacts: cached.contacts ?? [], joined: cached.joined ?? '', welcome: cached.welcome ?? '' }
       }
-      const { data, error } = await sb.auth.getUser()
-      let uid = data.user?.id
+      const { data: sess, error } = await sb.auth.getSession() // the saved login: no waiting for the network
+      let uid = sess.session?.user.id
       if (!uid) {
         const offlineNow = !navigator.onLine || (error && /fetch|network/i.test(error.message))
         if (offlineNow && cached) { uid = cached.uid; setOnline(false) } else {
@@ -292,7 +348,7 @@ export default function ChatShell() {
         clearCache(); setConvs([]); setMsgs([]); setNicks({}); setPeerRead({}); setAnns([])
         setContacts([]); setJoined(''); setWelcome('')
       }
-      if (navigator.onLine) {
+      if (!cached && navigator.onLine) {
         const { data: p } = await sb.from('profiles').select('username').eq('id', uid).maybeSingle()
         if (!p) { window.location.replace('#/onboarding'); return }
       }
@@ -350,7 +406,7 @@ export default function ChatShell() {
     .map((p) => ({
       id: p.id, conversation_id: p.conversation_id, sender_id: p.sender_id, body: p.body,
       created_at: p.queued_at, deleted_at: null, attachment_path: null, attachment_name: null,
-      attachment_type: null, _pending: p.status,
+      attachment_type: null, _pending: p.status, _error: p.error,
     }))
   const thread: Row[] = [...serverThread, ...pendingRows]
 
@@ -372,7 +428,7 @@ export default function ChatShell() {
     if (!me) return
     const on = () => {
       setVisible(document.visibilityState === 'visible')
-      if (document.visibilityState === 'visible') { loadAll(me); flushOutbox(me) }
+      if (document.visibilityState === 'visible') { if (Date.now() - lastLoad.current > 60000) loadAll(me); flushOutbox(me) }
     }
     const goOnline = () => { setOnline(true); loadAll(me); flushOutbox(me) }
     const goOffline = () => setOnline(false)
@@ -393,6 +449,46 @@ export default function ChatShell() {
     if (ids.length && visible) requestLastSeen(ids)
   }, [convs.length, contacts.length, visible])
 
+  // Opening a chat: fetch its latest messages if few are loaded, and the reactions of that chat only
+  useEffect(() => {
+    if (!active || active === OFFICIAL || active === GEMINI || !supabase || !me) return
+    if (opened.current[active]) return
+    opened.current[active] = true
+    const sb = supabase
+    const cid = active
+    ;(async () => {
+      let list = msgsRef.current.filter((m) => m.conversation_id === cid)
+      if (list.length < 20) {
+        const { data } = await sb.from('messages').select(COLS).eq('conversation_id', cid)
+          .order('created_at', { ascending: false }).limit(50)
+        if (data) {
+          const fresh = (data as Msg[]).reverse()
+          list = unionMsgs(list, fresh)
+          setMsgs((p) => unionMsgs(p, fresh))
+        }
+      }
+      const idsList = list.slice(-80).map((m) => m.id)
+      if (!idsList.length) return
+      const { data: rx } = await sb.from('reactions').select('message_id, user_id, emoji').in('message_id', idsList)
+      if (!rx || !rx.length) return
+      setReactions((p0) => {
+        const n = { ...p0 }
+        for (const x of rx as { message_id: string; user_id: string; emoji: string }[]) {
+          n[x.message_id] = { ...(n[x.message_id] ?? {}), [x.user_id]: x.emoji }
+        }
+        return n
+      })
+    })()
+  }, [active, me])
+
+  // Ads (Android app only): after a chat, once the person has been free on the chat list for a few seconds.
+  // The 30-minute gap between ads is enforced inside maybeShowInterstitial.
+  useEffect(() => {
+    if (active !== null || !hadChat.current || !isNativeApp()) return
+    const t = window.setTimeout(() => { if (document.visibilityState === 'visible') maybeShowInterstitial() }, 4000)
+    return () => window.clearTimeout(t)
+  }, [active])
+
   // Keep trying to send queued messages while the app is open
   useEffect(() => {
     if (!me || !pending.some((p) => p.status === 'sending')) return
@@ -411,7 +507,8 @@ export default function ChatShell() {
   // Mark the open chat as read (newest message's server time) and scroll down
   useEffect(() => {
     if (!active || !me || !supabase) return
-    bottom.current?.scrollIntoView({ block: 'end' })
+    if (skipScroll.current) skipScroll.current = false
+    else bottom.current?.scrollIntoView({ block: 'end' })
     if (!visible) return // counts as read only while the chat is on screen
     const latest = serverThread[serverThread.length - 1]?.created_at
     if (!latest || lastMarked.current[active] === latest) return
@@ -422,6 +519,24 @@ export default function ChatShell() {
   }, [active, me, thread.length, serverThread.length, visible])
 
   const nameOf = (c: Conv) => (c.peerId && nicks[c.peerId]) || c.username
+
+  async function loadOlder() {
+    const cid = activeRef.current
+    const sb = supabase
+    if (!sb || !cid || loadingOld) return
+    const oldest = msgsRef.current.filter((m) => m.conversation_id === cid)[0]?.created_at
+    if (!oldest) return
+    setLoadingOld(true)
+    const { data, error } = await sb.from('messages').select(COLS).eq('conversation_id', cid)
+      .lt('created_at', oldest).order('created_at', { ascending: false }).limit(50)
+    if (!error && data) {
+      const fresh = (data as Msg[]).reverse()
+      skipScroll.current = true
+      setMsgs((p) => unionMsgs(p, fresh))
+      if (fresh.length < 50) setOldDone((d) => ({ ...d, [cid]: true }))
+    }
+    setLoadingOld(false)
+  }
 
   async function startChat(userId: string) {
     if (!supabase || !me) return
@@ -459,7 +574,7 @@ export default function ChatShell() {
   }
 
   function isTransient(er: { message?: string } | null) {
-    return !navigator.onLine || /fetch|network|timeout|jwt|load failed/i.test(er?.message ?? '')
+    return !navigator.onLine || /fetch|network|timeout|abort|jwt|load failed/i.test(er?.message ?? '')
   }
 
   // Sends queued messages one by one, in order. The message id makes a second send harmless.
@@ -486,6 +601,7 @@ export default function ChatShell() {
           } else {
             const failed: OutItem = { ...it, status: 'failed', error: nice(error.message) }
             await outboxPut(failed)
+            if (/not allowed on Songjog/i.test(error.message)) sb.rpc('log_blocked_attempt', { kind: 'text' }).then(() => {})
             setPending((p) => p.map((x) => (x.id === it.id ? failed : x)))
             continue
           }
@@ -519,6 +635,19 @@ export default function ChatShell() {
     setPending((p) => p.filter((x) => x.id !== id))
   }
 
+  // Asks the server to look at a photo that was just uploaded. Nudity is refused and the photo is deleted.
+  async function checkPhoto(path: string): Promise<'ok' | 'unsafe' | 'busy'> {
+    const sb = supabase
+    if (!sb) return 'busy'
+    try {
+      const timeout = new Promise<never>((_, reject) => { window.setTimeout(() => reject(new Error('timeout')), 45000) })
+      const { data, error } = await Promise.race([sb.functions.invoke('check-image', { body: { path } }), timeout])
+      if (error || !data) return 'busy'
+      if (data.ok) return 'ok'
+      return data.reason === 'unsafe' ? 'unsafe' : 'busy'
+    } catch { return 'busy' }
+  }
+
   // Upload a photo or voice note to private storage, then send it as a message
   async function upload(file: Blob, name: string, type: string) {
     const cid = activeRef.current, uid = meRef.current
@@ -529,16 +658,29 @@ export default function ChatShell() {
     const path = `${cid}/${crypto.randomUUID()}.${ext}`
     const { error } = await supabase.storage.from('attachments').upload(path, file, { contentType: type })
     if (error) { setErr(nice(error.message)); return }
+    if (type.startsWith('image/') && f('image_check')) {
+      setChecking(true)
+      const verdict = await checkPhoto(path)
+      setChecking(false)
+      if (verdict !== 'ok') {
+        await supabase.storage.from('attachments').remove([path])
+        setErr(verdict === 'unsafe'
+          ? 'This photo is not allowed on Songjog (no nudity or sexual content).'
+          : 'Could not check the photo right now. Please try again.')
+        return
+      }
+    }
     await addMessage({ conversation_id: cid, sender_id: uid, attachment_path: path, attachment_name: name, attachment_type: type })
   }
 
-  function onPick(e: ChangeEvent<HTMLInputElement>) {
+  async function onPick(e: ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]
     e.target.value = ''
     if (!f) return
     if (!f.type.startsWith('image/')) { setErr('Only images can be sent for now.'); return }
     if (f.size > MAX_IMAGE) { setErr('Image must be 10 MB or smaller.'); return }
-    upload(f, f.name || 'photo.jpg', f.type)
+    const small = await shrinkImage(f)
+    upload(small.blob, small.name, small.type)
   }
 
   async function startRec() {
@@ -546,7 +688,7 @@ export default function ChatShell() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t))
-      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined)
+      const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 24000 })
       recChunks.current = []
       recCancelled.current = false
       rec.ondataavailable = (e) => { if (e.data.size) recChunks.current.push(e.data) }
@@ -953,6 +1095,11 @@ export default function ChatShell() {
               </header>
               {notice && <p className="bg-navy-900 px-3 py-1 text-center text-[11px] text-silver-500">{notice}</p>}
               <div className="flex-1 space-y-2 overflow-y-auto p-4" onClick={() => setMenu(false)}>
+                {serverThread.length >= 30 && active && !oldDone[active] && (
+                  <button onClick={loadOlder} disabled={loadingOld} className="mx-auto block text-xs text-gold-200 underline">
+                    {loadingOld ? 'Loading...' : 'Load older messages'}
+                  </button>
+                )}
                 {thread.map((m) => {
                   const mine = m.sender_id === me
                   const pr = peerRead[m.conversation_id]
@@ -984,6 +1131,7 @@ export default function ChatShell() {
                           )}
                         </p>
                       </div>
+                      {m._pending === 'failed' && m._error && <p className="mt-1 max-w-[80%] text-right text-[11px] text-red-300">{m._error}</p>}
                       {m._pending === 'failed' && (
                         <div className="mt-1 flex gap-3 text-xs">
                           <button onClick={() => retryMsg(m.id)} className="text-gold-200 underline">Retry</button>
@@ -1013,6 +1161,7 @@ export default function ChatShell() {
                 <div ref={bottom} />
               </div>
 
+              {checking && <p className="bg-navy-900 px-3 py-1 text-center text-xs text-gold-200">Checking the photo...</p>}
               {recording ? (
                 <div className="flex items-center gap-3 border-t border-navy-700 bg-navy-900 p-3">
                   <span className="flex-1 text-sm text-gold-200">Recording {recSec}s / {MAX_VOICE_SECONDS}s</span>

@@ -44,6 +44,10 @@ export default function Admin() {
   const [annText, setAnnText] = useState('')
   const [welcome, setWelcome] = useState('')
   const [ownerInfo, setOwnerInfo] = useState('')
+  const [blocked, setBlocked] = useState('')
+  const [adsOn, setAdsOn] = useState(false)
+  const [adsId, setAdsId] = useState('')
+  const [adStats, setAdStats] = useState<any>(null)
   const [busy, setBusy] = useState(false)
   const fx = useFeatures()
 
@@ -57,17 +61,25 @@ export default function Admin() {
     if (bad) { setErr(bad.message); return }
     setStats(s.data); setUsers((u.data ?? []) as any[]); setReports((r.data ?? []) as any[]); setAudit((a.data ?? []) as any[])
     setRet(String((s.data as any)?.retention_days ?? 0))
-    const [b, an, w, oi] = await Promise.all([
+    const [b, an, w, oi, bw, ac, ast] = await Promise.all([
       sb.rpc('get_branding'),
       sb.from('announcements').select('id, body, created_at').order('created_at', { ascending: false }).limit(20),
       sb.rpc('get_welcome'),
       sb.rpc('admin_get_ai_info'),
+      sb.rpc('admin_get_blocked_words'),
+      sb.rpc('get_ads_config'),
+      sb.rpc('admin_ad_stats'),
     ])
     const br = b.data as any
     if (br) { setBrandName(br.name ?? ''); setLogoPath(br.logo_path ?? '') }
     setAnns((an.data ?? []) as any[])
     setWelcome(typeof w.data === 'string' ? w.data : '')
     setOwnerInfo(typeof oi.data === 'string' && oi.data ? oi.data : DEFAULT_OWNER_INFO)
+    setBlocked(typeof bw.data === 'string' ? bw.data : '')
+    const cfg = ac.data as { enabled?: boolean; interstitial_id?: string } | null
+    setAdsOn(cfg?.enabled === true)
+    setAdsId(cfg?.interstitial_id ?? '')
+    setAdStats(ast.data ?? null)
     setPhase('ready')
   }, [])
 
@@ -121,7 +133,7 @@ export default function Admin() {
   async function toggleFeature(key: string, enabled: boolean) {
     const { error } = await supabase!.rpc('admin_set_feature', { feature: key, enabled })
     setNote(error ? error.message : 'Saved. Users see the change the next time they open the app.')
-    if (!error) refreshFeatures()
+    if (!error) refreshFeatures(true)
   }
 
   // Sends one tiny question to Gemini and shows exactly what happened
@@ -144,7 +156,7 @@ export default function Admin() {
   async function saveName() {
     const { error } = await supabase!.rpc('admin_set_branding', { new_name: brandName, new_logo: null })
     setNote(error ? error.message : 'Name saved. Everyone sees it the next time the app opens.')
-    if (!error) refreshBrand()
+    if (!error) refreshBrand(true)
   }
 
   async function pickLogo(e: ChangeEvent<HTMLInputElement>) {
@@ -163,7 +175,7 @@ export default function Admin() {
       if (error) throw error
       if (logoPath) await sb.storage.from('branding').remove([logoPath])
       setLogoPath(path)
-      await refreshBrand()
+      await refreshBrand(true)
       setNote('Logo changed. Everyone sees it the next time the app opens.')
     } catch (er: any) { setNote(er?.message ?? String(er)) }
     setBusy(false)
@@ -176,7 +188,7 @@ export default function Admin() {
     if (error) { setNote(error.message); return }
     if (logoPath) await sb.storage.from('branding').remove([logoPath])
     setLogoPath('')
-    await refreshBrand()
+    await refreshBrand(true)
     setNote('Original logo restored.')
   }
 
@@ -184,6 +196,16 @@ export default function Admin() {
     const { error } = await supabase!.rpc('admin_set_welcome', { txt })
     setNote(error ? error.message : txt ? 'Welcome message saved.' : 'Welcome message reset to the default.')
     if (!error) load()
+  }
+
+  async function saveBlocked() {
+    const { error } = await supabase!.rpc('admin_set_blocked_words', { txt: blocked })
+    setNote(error ? error.message : 'Blocked words saved. They work at once, for everyone.')
+  }
+
+  async function saveAds() {
+    const { error } = await supabase!.rpc('admin_set_ads', { enabled: adsOn, interstitial_id: adsId.trim() })
+    setNote(error ? error.message : 'Ad settings saved. They apply in the Android app.')
   }
 
   async function saveOwner() {
@@ -288,6 +310,33 @@ export default function Admin() {
         <button onClick={() => setOwnerInfo(DEFAULT_OWNER_INFO)} className="btn-ghost flex-1">Use default text</button>
       </div>
 
+      <h2 className="mt-8 text-lg text-gold-200">Blocked words (no sexual content)</h2>
+      <p className="text-xs text-silver-500">Messages and usernames with these words are refused by the database. One word per line. English words match whole words, Bengali words match anywhere. Photos are checked separately by AI.</p>
+      <textarea className="field mt-2 h-48" maxLength={8000} value={blocked} onChange={(e) => setBlocked(e.target.value)} />
+      <button onClick={saveBlocked} className="btn-gold mt-2 w-full">Save blocked words</button>
+
+      <h2 className="mt-8 text-lg text-gold-200">Ads (Android app only)</h2>
+      <p className="text-xs text-silver-500">Interstitial ads show only in the Android app, after a chat, when the person is free, and at most once every 30 minutes. Until you enter your own ad unit id, Google's test ads are used. Never click your own real ads.</p>
+      <label className="mt-2 flex items-center gap-3 rounded-xl bg-navy-900 p-3">
+        <input type="checkbox" checked={adsOn} onChange={(e) => setAdsOn(e.target.checked)} />
+        Show ads
+      </label>
+      <input className="field mt-2" value={adsId} onChange={(e) => setAdsId(e.target.value)} placeholder="Interstitial ad unit id (ca-app-pub-.../...)" />
+      <button onClick={saveAds} className="btn-gold mt-2 w-full">Save ad settings</button>
+      {adStats && (
+        <div className="mt-2 grid grid-cols-2 gap-2 text-center text-xs">
+          {(['today', 'month'] as const).map((k) => (
+            <div key={k} className="rounded-xl bg-navy-900 p-3">
+              <p className="uppercase text-silver-500">{k === 'today' ? 'Today' : 'This month'}</p>
+              <p className="text-lg text-gold-200">{adStats[k]?.shown ?? 0} shown</p>
+              <p className="text-silver-300">{adStats[k]?.requested ?? 0} asked, {adStats[k]?.failed ?? 0} failed</p>
+              <p className="text-silver-300">fill {adStats[k]?.requested ? Math.round((100 * (adStats[k]?.shown ?? 0)) / adStats[k].requested) : 0}%</p>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="mt-1 text-xs text-silver-500">These counts come from the app. Real earnings are only in your AdMob account.</p>
+
       <h2 className="mt-8 text-lg text-gold-200">Features (show or hide for users)</h2>
       <p className="text-xs text-silver-500">Switch a feature off to hide it from everyone's app. Users see the change the next time they open the app. Existing messages and data are not deleted.</p>
       <ul className="mt-2 space-y-2">
@@ -384,7 +433,7 @@ export default function Admin() {
       <ul className="mb-10 space-y-1 text-xs text-silver-300">
         {audit.map((a, i) => (
           <li key={i} className="rounded-lg bg-navy-900 p-2">
-            {new Date(a.created_at).toLocaleString()} &middot; {a.admin} &middot; {a.action}
+            {new Date(a.created_at).toLocaleString()} &middot; {a.admin} &middot; {a.action}{a.target ? ` ${String(a.target).slice(0, 8)}` : ''}
             {a.details ? ` ${JSON.stringify(a.details)}` : ''}
           </li>
         ))}
