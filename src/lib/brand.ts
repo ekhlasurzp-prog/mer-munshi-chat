@@ -32,7 +32,8 @@ function toDataUrl(url: string): Promise<string> {
   }))
 }
 
-export async function refreshBrand() {
+// force = true downloads the logo again (used by the admin after a change)
+export async function refreshBrand(force = false) {
   if (!supabase) return
   try {
     const { data } = await supabase.rpc('get_branding')
@@ -41,7 +42,7 @@ export async function refreshBrand() {
     const logo = d.logo_path ? supabase.storage.from('branding').getPublicUrl(d.logo_path).data.publicUrl : ''
     let logoData = ''
     if (logo) {
-      logoData = current.logo === logo ? current.logoData : ''
+      logoData = !force && current.logo === logo ? current.logoData : ''
       if (!logoData) { try { logoData = await toDataUrl(logo) } catch { /* keep going without a saved copy */ } }
     }
     current = { name: d.name || DEFAULT.name, logo, logoData }
