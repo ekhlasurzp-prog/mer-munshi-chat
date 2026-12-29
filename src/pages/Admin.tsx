@@ -1,5 +1,6 @@
 import { ChangeEvent, useCallback, useEffect, useState } from 'react'
 import Logo from '../components/Logo'
+import Notice from '../components/Notice'
 import { supabase } from '../lib/supabase'
 import { refreshBrand } from '../lib/brand'
 import { FEATURES, refreshFeatures, useFeatures } from '../lib/features'
@@ -243,7 +244,7 @@ export default function Admin() {
         <h1 className="flex-1 font-display text-2xl text-gold-200">Admin</h1>
         <a href="#/chat" className="text-sm text-gold-200 underline">Back to chats</a>
       </div>
-      {err && <p role="alert" className="mt-3 text-sm text-red-300">{err}</p>}
+      {err && <div className="mt-3"><Notice message={err} /></div>}
       {children}
     </div>
   )

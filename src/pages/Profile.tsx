@@ -1,5 +1,6 @@
 import { ChangeEvent, useEffect, useState } from 'react'
 import Avatar from '../components/Avatar'
+import Notice from '../components/Notice'
 import { supabase } from '../lib/supabase'
 import { clearCache } from '../lib/offline'
 import { outboxClear, outboxCount } from '../lib/outbox'
@@ -115,7 +116,7 @@ export default function Profile() {
           Your photo is visible to other signed-in users. Your username cannot be changed here.
         </p>
       </div>
-      {msg && <p role="alert" className="mt-4 text-center text-sm text-gold-200">{msg}</p>}
+      {msg && <Notice message={msg} onClose={() => setMsg('')} />}
 
       {f('online') && (
       <div className="mt-8 space-y-2 text-sm">

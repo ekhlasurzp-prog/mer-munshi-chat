@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Logo from '../components/Logo'
+import Notice from '../components/Notice'
 import StatusBanner from '../components/StatusBanner'
 import { backendConfigured, supabase } from '../lib/supabase'
 
@@ -43,7 +44,7 @@ export default function Onboarding() {
           onChange={(e) => setName(e.target.value.toLowerCase())} placeholder="e.g. night_owl_42" />
         <p className="mt-2 text-xs text-silver-500">3 to 20 characters: lowercase letters, numbers, underscore.</p>
         {name && !ok && <p className="mt-2 text-sm text-gold-200">That username format is not allowed.</p>}
-        {msg && <p role="alert" className="mt-2 text-sm text-gold-200">{msg}</p>}
+        {msg && <Notice message={msg} onClose={() => setMsg('')} />}
         <button onClick={save} disabled={!ok || busy} className="btn-gold mt-6 w-full disabled:opacity-40">
           Save username
         </button>

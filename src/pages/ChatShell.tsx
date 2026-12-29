@@ -1,5 +1,6 @@
 import { ChangeEvent, FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import Logo from '../components/Logo'
+import Notice from '../components/Notice'
 import Avatar from '../components/Avatar'
 import StatusDot from '../components/StatusDot'
 import { requestLastSeen, usePresence } from '../lib/presence'
@@ -603,6 +604,7 @@ export default function ChatShell() {
             await outboxPut(failed)
             if (/not allowed on Songjog/i.test(error.message)) sb.rpc('log_blocked_attempt', { kind: 'text' }).then(() => {})
             setPending((p) => p.map((x) => (x.id === it.id ? failed : x)))
+            setErr(failed.error ?? '')
             continue
           }
         }
@@ -896,11 +898,7 @@ export default function ChatShell() {
 
   return (
     <div className="flex h-full flex-col bg-navy-950">
-      {err && (
-        <p role="alert" onClick={() => setErr('')} className="bg-red-900/40 px-4 py-2 text-center text-sm text-red-200">
-          {err} (tap to close)
-        </p>
-      )}
+      {err && <Notice message={err} onClose={() => setErr('')} />}
       <div className="flex min-h-0 flex-1">
         <aside className={`${active ? 'hidden' : 'relative flex'} w-full flex-col border-r border-navy-700 bg-navy-900 md:flex md:w-80`}>
           <header className="relative flex items-center gap-3 border-b border-navy-700 p-3">
@@ -1131,7 +1129,7 @@ export default function ChatShell() {
                           )}
                         </p>
                       </div>
-                      {m._pending === 'failed' && m._error && <p className="mt-1 max-w-[80%] text-right text-[11px] text-red-300">{m._error}</p>}
+                      {m._pending === 'failed' && m._error && <p className="mt-1 max-w-[80%] text-right text-[11px] text-silver-300">{m._error}</p>}
                       {m._pending === 'failed' && (
                         <div className="mt-1 flex gap-3 text-xs">
                           <button onClick={() => retryMsg(m.id)} className="text-gold-200 underline">Retry</button>

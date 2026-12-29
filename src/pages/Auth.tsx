@@ -1,5 +1,6 @@
 import { FormEvent, useState } from 'react'
 import Logo from '../components/Logo'
+import Notice from '../components/Notice'
 import StatusBanner from '../components/StatusBanner'
 import { backendConfigured, supabase } from '../lib/supabase'
 
@@ -51,7 +52,7 @@ export default function Auth({ mode }: { mode: 'login' | 'signup' }) {
               Your email is used only for sign-in and recovery. It is never shown to other users.
             </p>
           )}
-          {msg && <p role="alert" className="text-sm text-gold-200">{msg}</p>}
+          {msg && <Notice message={msg} onClose={() => setMsg('')} />}
           <button className="btn-gold w-full" disabled={busy}>{signup ? 'Create account' : 'Sign in'}</button>
         </form>
         <p className="mt-6 text-center text-sm text-silver-300">
