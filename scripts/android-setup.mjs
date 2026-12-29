@@ -28,7 +28,7 @@ for (const d of ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
 }
 copy('public/icons/icon-512.png', `${res}/drawable-nodpi/songjog_logo.png`)
 write(`${res}/drawable/songjog_foreground.xml`, `<?xml version="1.0" encoding="utf-8"?>
-<inset xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@drawable/songjog_logo" android:inset="14%" />
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@drawable/songjog_logo" android:inset="11%" />
 `)
 write(`${res}/values/songjog_colors.xml`, `<?xml version="1.0" encoding="utf-8"?>
 <resources><color name="songjog_white">#FDFDFD</color></resources>
@@ -55,8 +55,13 @@ if (!styles.includes('windowSplashScreenBackground')) {
   styles = styles.replace(/(<style name="AppTheme\.NoActionBarLaunch"[^>]*>)/, `$1
         <item name="windowSplashScreenBackground">@color/songjog_white</item>
         <item name="windowSplashScreenAnimatedIcon">@android:color/transparent</item>`)
-  fs.writeFileSync(stylesFile, styles)
 }
+// The screen shown while the app loads: white, also when the phone is in dark mode
+if (!styles.includes('android:windowBackground')) {
+  styles = styles.replace(/(<style name="AppTheme\.NoActionBar"[^>]*>)/, `$1
+        <item name="android:windowBackground">@color/songjog_white</item>`)
+}
+fs.writeFileSync(stylesFile, styles)
 
 // 3) The Songjog message tone
 copy('sounds/message_tone.m4a', `${res}/raw/message_tone.m4a`)
