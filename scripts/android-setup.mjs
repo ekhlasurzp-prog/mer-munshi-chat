@@ -1,13 +1,78 @@
 import fs from 'node:fs'
 
 const file = 'android/app/src/main/AndroidManifest.xml'
+const res = 'android/app/src/main/res'
 let x = fs.readFileSync(file, 'utf8')
 const appId = process.env.ADMOB_APP_ID || 'ca-app-pub-3940256099942544~3347511713'
-if (!x.includes('com.google.android.gms.ads.APPLICATION_ID')) {
-  x = x.replace('</application>', `    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${appId}"/>\n    </application>`)
+
+const addMeta = (name, attr) => {
+  if (!x.includes(name)) x = x.replace('</application>', `    <meta-data android:name="${name}" ${attr}/>\n    </application>`)
 }
-for (const perm of ['android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS']) {
+const write = (path, text) => {
+  fs.mkdirSync(path.slice(0, path.lastIndexOf('/')), { recursive: true })
+  fs.writeFileSync(path, text)
+}
+const copy = (from, to) => {
+  fs.mkdirSync(to.slice(0, to.lastIndexOf('/')), { recursive: true })
+  fs.copyFileSync(from, to)
+}
+
+addMeta('com.google.android.gms.ads.APPLICATION_ID', `android:value="${appId}"`)
+for (const perm of ['android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS', 'android.permission.POST_NOTIFICATIONS']) {
   if (!x.includes(perm)) x = x.replace('</manifest>', `    <uses-permission android:name="${perm}" />\n</manifest>`)
 }
+
+// 1) The Songjog logo as the app icon
+for (const d of ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
+  for (const n of ['ic_launcher.png', 'ic_launcher_round.png']) copy('public/icons/icon-192.png', `${res}/mipmap-${d}/${n}`)
+}
+copy('public/icons/icon-512.png', `${res}/drawable-nodpi/songjog_logo.png`)
+write(`${res}/drawable/songjog_foreground.xml`, `<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@drawable/songjog_logo" android:inset="14%" />
+`)
+write(`${res}/values/songjog_colors.xml`, `<?xml version="1.0" encoding="utf-8"?>
+<resources><color name="songjog_white">#FDFDFD</color></resources>
+`)
+for (const n of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
+  write(`${res}/mipmap-anydpi-v26/${n}`, `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/songjog_white" />
+    <foreground android:drawable="@drawable/songjog_foreground" />
+</adaptive-icon>
+`)
+}
+
+// 2) A plain white opening screen (same white as the intro video), without the Capacitor picture
+for (const d of fs.readdirSync(res)) {
+  if (d.startsWith('drawable') && fs.existsSync(`${res}/${d}/splash.png`)) fs.rmSync(`${res}/${d}/splash.png`)
+}
+write(`${res}/drawable/splash.xml`, `<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#FDFDFD" /></shape>
+`)
+const stylesFile = `${res}/values/styles.xml`
+let styles = fs.readFileSync(stylesFile, 'utf8')
+if (!styles.includes('windowSplashScreenBackground')) {
+  styles = styles.replace(/(<style name="AppTheme\.NoActionBarLaunch"[^>]*>)/, `$1
+        <item name="windowSplashScreenBackground">@color/songjog_white</item>
+        <item name="windowSplashScreenAnimatedIcon">@android:color/transparent</item>`)
+  fs.writeFileSync(stylesFile, styles)
+}
+
+// 3) The Songjog message tone
+copy('sounds/message_tone.m4a', `${res}/raw/message_tone.m4a`)
+
+// 4) Message notifications (Firebase)
+if (fs.existsSync('google-services.json')) {
+  copy('google-services.json', 'android/app/google-services.json')
+  copy('public/icons/badge-96.png', `${res}/drawable-nodpi/ic_stat_songjog.png`)
+  addMeta('com.google.firebase.messaging.default_notification_icon', 'android:resource="@drawable/ic_stat_songjog"')
+  addMeta('com.google.firebase.messaging.default_notification_channel_id', 'android:value="messages_tone"')
+} else if (fs.existsSync('node_modules/@capacitor/push-notifications')) {
+  // Without this file the app would close by itself when it asks for notifications
+  throw new Error('google-services.json is missing from the project root')
+} else {
+  console.log('Notifications are not set up yet (no google-services.json).')
+}
+
 fs.writeFileSync(file, x)
-console.log('Android manifest updated. AdMob app id:', appId)
+console.log('Android project updated. AdMob app id:', appId)
