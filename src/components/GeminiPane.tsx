@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import type { useAiChat } from '../lib/ai'
+import Notice from './Notice'
 
 type Ai = ReturnType<typeof useAiChat>
 
@@ -54,12 +55,8 @@ export default function GeminiPane({ ai, onBack }: { ai: Ai; onBack: () => void 
           </div>
         )}
         {ai.error && (
-          <p role="alert" className="text-center text-sm text-red-300">
-            {ai.error}{' '}
-            {ai.msgs.length > 0 && ai.msgs[ai.msgs.length - 1].role === 'user' && (
-              <button onClick={ai.retry} className="underline">Try again</button>
-            )}
-          </p>
+          <Notice message={ai.error}
+            action={ai.msgs.length > 0 && ai.msgs[ai.msgs.length - 1].role === 'user' ? { label: 'Try again', onClick: ai.retry } : undefined} />
         )}
         <div ref={bottom} />
       </div>
