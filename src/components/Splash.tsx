@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 
 const BG = '#fdfdfd' // the same white as the video background
+// An empty picture, so Android does not show its big grey "play" sign before the video starts
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 
 // Plays the intro video each time the app is opened. It also works offline because the
 // video file is saved on the phone by the service worker. It never holds the app for long.
 export default function Splash({ onDone }: { onDone: () => void }) {
   const [src, setSrc] = useState('')
   const [fade, setFade] = useState(false)
+  const [playing, setPlaying] = useState(false)
   const ready = useRef(false)
   const finished = useRef(false)
 
@@ -52,6 +55,9 @@ export default function Splash({ onDone }: { onDone: () => void }) {
           muted
           playsInline
           preload="auto"
+          poster={BLANK}
+          onPlaying={() => setPlaying(true)}
+          style={{ opacity: playing ? 1 : 0 }}
           onLoadedData={(e) => { e.currentTarget.play().catch(() => finish()) }}
           onEnded={finish}
           onError={finish}

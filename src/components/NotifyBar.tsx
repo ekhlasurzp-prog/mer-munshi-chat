@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { isNativeApp } from '../lib/ads'
+import { startNativePush } from '../lib/nativePush'
 
 const VAPID_PUBLIC = 'BBgucf_oAndh7Mue0c6m_fH-tCIXQWIbfHW7VH30WIbJl3f6wo-slDhWvmjWIT0NGQN-j6koV1HU8MxpeeqJfhI'
 
@@ -29,6 +31,9 @@ export default function NotifyBar() {
   const [perm, setPerm] = useState<NotificationPermission>(supported() ? Notification.permission : 'denied')
   const [msg, setMsg] = useState('')
 
+  // Android app: web notifications do not work there, so use the phone's own notifications
+  useEffect(() => { if (isNativeApp()) startNativePush().then(setMsg).catch((e) => setMsg(String(e))) }, [])
+
   useEffect(() => {
     if (!supported() || perm !== 'granted' || !supabase) return
     supabase.auth.getSession().then(({ data }) => { if (data.session) subscribe().catch(() => {}) })
@@ -56,6 +61,7 @@ export default function NotifyBar() {
     }
   }, [])
 
+  if (isNativeApp()) return msg ? <p className="bg-navy-800 px-4 py-2 text-sm text-silver-100">{msg}</p> : null
   if (!supported() || perm === 'denied') return null
   if (perm === 'granted' && !msg) return null
   return (
