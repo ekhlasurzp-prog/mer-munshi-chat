@@ -14,7 +14,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: npm install --no-audit --no-fund
-      - run: npm install --no-audit --no-fund @capacitor/core @capacitor/cli @capacitor/android @capacitor-community/admob
+      - run: npm install --no-audit --no-fund @capacitor/core @capacitor/cli @capacitor/android @capacitor-community/admob @capacitor/push-notifications
       - run: npm run build
       - run: npx cap add android
       - run: node scripts/android-setup.mjs
