@@ -79,5 +79,50 @@ if (fs.existsSync('google-services.json')) {
   console.log('Notifications are not set up yet (no google-services.json).')
 }
 
+// 5) The phone's Back button: go back inside the app instead of closing it
+write('android/app/src/main/java/com/songjog/chat/MainActivity.java', String.raw`package com.songjog.chat;
+
+import android.os.Bundle;
+import android.webkit.WebView;
+import android.widget.Toast;
+import androidx.activity.OnBackPressedCallback;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    // Answers true when the app itself could go back one step
+    private static final String STEP_BACK =
+        "(function(){"
+        + "var v=document.querySelector('[class*=bg-black] > button[aria-label=Close]');"
+        + "if(v){v.click();return true}"
+        + "if(history.state&&history.state.mmc){history.back();return true}"
+        + "if(['','#/','#/chat','#/login','#/onboarding'].indexOf(location.hash)<0){history.back();return true}"
+        + "return false})()";
+
+    private long lastBack = 0;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                WebView web = getBridge().getWebView();
+                web.evaluateJavascript(STEP_BACK, done -> {
+                    if ("true".equals(done)) return;
+                    // Already on the first screen: a second press within 2 seconds leaves
+                    long now = System.currentTimeMillis();
+                    if (now - lastBack < 2000) {
+                        moveTaskToBack(true); // the app stays running, so it opens again at once
+                    } else {
+                        lastBack = now;
+                        Toast.makeText(MainActivity.this, "Press back again to exit", Toast.LENGTH_SHORT).show();
+                    }
+                });
+            }
+        });
+    }
+}
+`)
+
 fs.writeFileSync(file, x)
 console.log('Android project updated. AdMob app id:', appId)
