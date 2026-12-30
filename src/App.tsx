@@ -6,6 +6,7 @@ import ChatShell from './pages/ChatShell'
 import Profile from './pages/Profile'
 import Admin from './pages/Admin'
 import Legal from './pages/Legal'
+import Random from './pages/Random'
 import NotifyBar from './components/NotifyBar'
 import Splash from './components/Splash'
 import { supabase } from './lib/supabase'
@@ -50,6 +51,7 @@ export default function App() {
   else if (path === '/admin') view = <Admin />
   else if (path === '/privacy') view = <Legal kind="privacy" />
   else if (path === '/terms') view = <Legal kind="terms" />
+  else if (path === '/random') view = <Random />
   else if (path === '/chat') {
     view = (
       <div className="flex h-full flex-col">
