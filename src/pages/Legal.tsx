@@ -21,7 +21,7 @@ export default function Legal({ kind }: { kind: 'privacy' | 'terms' }) {
           <ul className="list-disc space-y-1 pl-5">
             <li>Messages are protected in transit and at rest, but they are not end-to-end encrypted. The site owner, as the operator of the database, could technically read them. The admin panel does not show message text, except a random chat that one of its two people has reported.</li>
             <li>Our hosting providers (Vercel and Supabase) process data to run the service.</li>
-            <li>Notifications only say that a new message arrived and from which username. They never contain message text.</li>
+            <li>Notifications in the Android app show the sender's username and the message text, and are delivered through Google's Firebase service. Your phone's lock screen settings can hide the text. Website notifications only say that a new message arrived.</li>
           </ul>
           <h2 className="text-lg text-gold-200">Automatic deletion</h2>
           <p>The administrator may turn on automatic deletion of old messages (after 3 days, 10 days or 1 month). When it is on, a notice appears in the app. Deleted messages and their files cannot be recovered.</p>
