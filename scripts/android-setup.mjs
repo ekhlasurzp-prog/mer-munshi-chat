@@ -66,11 +66,211 @@ fs.writeFileSync(stylesFile, styles)
 // 3) The Songjog message tone
 copy('sounds/message_tone.m4a', `${res}/raw/message_tone.m4a`)
 
+// Message notifications: the text, the Songjog leaves (moving in from both sides),
+// and one notification for each person
+function messageNotifications() {
+  const LEFT = 'M97,392C95,388 95,350 97,240C104,168 158,114 224,114C292,114 345,170 345,238C345,322 238,388 97,392Z'
+  const RIGHT = 'M437,400C322,398 217,346 215,270C213,218 262,177 324,178C386,180 434,236 437,300Z'
+  // one picture of the leaves, each pushed "gap" away from its own side
+  const leaves = (gap, left, right, size) => `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="${size}dp" android:height="${size}dp" android:viewportWidth="360" android:viewportHeight="360">
+    <group android:translateX="${-86 - gap}" android:translateY="-77">
+        <path android:fillColor="${left}" android:pathData="${LEFT}" />
+    </group>
+    <group android:translateX="${-86 + gap}" android:translateY="-77">
+        <path android:fillColor="${right}" android:pathData="${RIGHT}" />
+    </group>
+</vector>
+`
+  const gaps = [200, 145, 98, 60, 30, 10, 0]
+  // The phone's top bar uses only white; the panel picture uses the logo colours
+  gaps.forEach((g, i) => {
+    write(`${res}/drawable/songjog_stat_${i}.xml`, leaves(g, '#99FFFFFF', '#FFFFFFFF', 24))
+    write(`${res}/drawable/songjog_leaf_${i}.xml`, leaves(g, '#FFA9C3F7', '#D94A82DE', 40))
+  })
+  write(`${res}/drawable/songjog_stat.xml`, leaves(0, '#99FFFFFF', '#FFFFFFFF', 24))
+  const order = [...gaps.keys(), 6, 6, 6, 6, 6, 6, 6, 6, 6, 6] // move in, then rest joined
+  write(`${res}/drawable/songjog_stat_anim.xml`, `<?xml version="1.0" encoding="utf-8"?>
+<animation-list xmlns:android="http://schemas.android.com/apk/res/android" android:oneshot="false">
+${order.map((i) => `    <item android:drawable="@drawable/songjog_stat_${i}" android:duration="110" />`).join('\n')}
+</animation-list>
+`)
+
+  const layout = (lines) => `<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:gravity="center_vertical">
+    <ViewFlipper android:layout_width="40dp" android:layout_height="40dp" android:layout_marginEnd="12dp"
+        android:autoStart="true" android:flipInterval="110">
+${order.map((i) => `        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/songjog_leaf_${i}" />`).join('\n')}
+    </ViewFlipper>
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+        <TextView android:id="@+id/note_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:maxLines="1" android:ellipsize="end" android:textAppearance="@style/TextAppearance.Compat.Notification.Title" />
+        <TextView android:id="@+id/note_text" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:maxLines="${lines}" android:ellipsize="end" android:textAppearance="@style/TextAppearance.Compat.Notification" />
+    </LinearLayout>
+</LinearLayout>
+`
+  write(`${res}/layout/songjog_note.xml`, layout(1))
+  write(`${res}/layout/songjog_note_big.xml`, layout(8))
+
+  const java = 'android/app/src/main/java/com/songjog/chat'
+  write(`${java}/SongjogMessagingService.java`, String.raw`package com.songjog.chat;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.media.AudioAttributes;
+import android.net.Uri;
+import android.os.Build;
+import android.widget.RemoteViews;
+import androidx.core.app.NotificationCompat;
+import com.capacitorjs.plugins.pushnotifications.MessagingService;
+import com.google.firebase.messaging.RemoteMessage;
+import java.util.Map;
+import org.json.JSONArray;
+
+public class SongjogMessagingService extends MessagingService {
+    static final String STORE = "songjog_notes";
+    private static final String CHANNEL = "messages_tone";
+    private static final int KEEP = 6;
+
+    @Override
+    public void onMessageReceived(RemoteMessage message) {
+        super.onMessageReceived(message);
+        Map<String, String> data = message.getData();
+        String sender = data.get("sender");
+        String body = data.get("body");
+        if (sender == null || body == null || MainActivity.visible) return;
+        show(sender, data.get("title"), body);
+    }
+
+    private void show(String sender, String title, String body) {
+        if (title == null) title = "Songjog";
+        SharedPreferences store = getSharedPreferences(STORE, Context.MODE_PRIVATE);
+        JSONArray lines;
+        try {
+            lines = new JSONArray(store.getString(sender, "[]"));
+        } catch (Exception e) {
+            lines = new JSONArray();
+        }
+        lines.put(body);
+        int count = store.getInt("n:" + sender, 0) + 1;
+        while (lines.length() > KEEP) lines.remove(0);
+        store.edit().putString(sender, lines.toString()).putInt("n:" + sender, count).apply();
+
+        StringBuilder all = new StringBuilder();
+        for (int i = 0; i < lines.length(); i++) {
+            if (i > 0) all.append('\n');
+            all.append(lines.optString(i));
+        }
+        String heading = count > 1 ? title + "  (" + count + ")" : title;
+
+        RemoteViews small = new RemoteViews(getPackageName(), R.layout.songjog_note);
+        small.setTextViewText(R.id.note_title, heading);
+        small.setTextViewText(R.id.note_text, body);
+        RemoteViews big = new RemoteViews(getPackageName(), R.layout.songjog_note_big);
+        big.setTextViewText(R.id.note_title, heading);
+        big.setTextViewText(R.id.note_text, all.toString());
+
+        NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        Uri tone = Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.message_tone);
+        if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(CHANNEL) == null) {
+            NotificationChannel channel = new NotificationChannel(CHANNEL, "Messages", NotificationManager.IMPORTANCE_HIGH);
+            channel.setSound(tone, new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
+            channel.enableVibration(true);
+            manager.createNotificationChannel(channel);
+        }
+
+        int id = sender.hashCode();
+        Intent open = new Intent(this, MainActivity.class);
+        open.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        open.putExtra("songjog_open", true);
+        PendingIntent tap = PendingIntent.getActivity(this, id, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Intent gone = new Intent(this, SongjogDismiss.class);
+        gone.putExtra("sender", sender);
+        PendingIntent swipe = PendingIntent.getBroadcast(this, id, gone,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        // Shown on a locked phone that is set to hide private text
+        Notification hidden = new NotificationCompat.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.songjog_stat)
+                .setContentTitle(title)
+                .setContentText("New message")
+                .build();
+
+        Notification note = new NotificationCompat.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.songjog_stat_anim)
+                .setColor(0xFF4A82DE)
+                .setContentTitle(heading)
+                .setContentText(body)
+                .setStyle(new NotificationCompat.DecoratedCustomViewStyle())
+                .setCustomContentView(small)
+                .setCustomBigContentView(big)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setSound(tone)
+                .setGroup("songjog:" + sender)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(hidden)
+                .setContentIntent(tap)
+                .setDeleteIntent(swipe)
+                .setAutoCancel(true)
+                .build();
+        manager.notify(id, note);
+    }
+}
+`)
+  // Swiping a notification away starts that person's list again
+  write(`${java}/SongjogDismiss.java`, String.raw`package com.songjog.chat;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+
+public class SongjogDismiss extends BroadcastReceiver {
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        String sender = intent.getStringExtra("sender");
+        if (sender == null) return;
+        context.getSharedPreferences(SongjogMessagingService.STORE, Context.MODE_PRIVATE)
+                .edit().remove(sender).remove("n:" + sender).apply();
+    }
+}
+`)
+
+  // Our service takes the place of the plugin's one
+  if (!x.includes('SongjogMessagingService')) {
+    if (!x.includes('xmlns:tools')) x = x.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ')
+    x = x.replace('</application>', `    <service android:name="com.capacitorjs.plugins.pushnotifications.MessagingService" tools:node="remove" />
+        <service android:name=".SongjogMessagingService" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
+        </service>
+        <receiver android:name=".SongjogDismiss" android:exported="false" />
+    </application>`)
+  }
+  const gradleFile = 'android/app/build.gradle'
+  let gradle = fs.readFileSync(gradleFile, 'utf8')
+  if (!gradle.includes('firebase-messaging')) {
+    gradle = gradle.replace(/^dependencies \{/m, `dependencies {
+    implementation "com.google.firebase:firebase-messaging:\${rootProject.ext.has('firebaseMessagingVersion') ? rootProject.ext.firebaseMessagingVersion : '24.1.0'}"`)
+    if (!gradle.includes('firebase-messaging')) throw new Error('Could not add Firebase to app/build.gradle')
+    fs.writeFileSync(gradleFile, gradle)
+  }
+}
+
 // 4) Message notifications (Firebase)
 if (fs.existsSync('google-services.json')) {
   copy('google-services.json', 'android/app/google-services.json')
-  copy('public/icons/badge-96.png', `${res}/drawable-nodpi/ic_stat_songjog.png`)
-  addMeta('com.google.firebase.messaging.default_notification_icon', 'android:resource="@drawable/ic_stat_songjog"')
+  messageNotifications()
+  addMeta('com.google.firebase.messaging.default_notification_icon', 'android:resource="@drawable/songjog_stat"')
   addMeta('com.google.firebase.messaging.default_notification_channel_id', 'android:value="messages_tone"')
 } else if (fs.existsSync('node_modules/@capacitor/push-notifications')) {
   // Without this file the app would close by itself when it asks for notifications
@@ -82,6 +282,9 @@ if (fs.existsSync('google-services.json')) {
 // 5) The phone's Back button: go back inside the app instead of closing it
 write('android/app/src/main/java/com/songjog/chat/MainActivity.java', String.raw`package com.songjog.chat;
 
+import android.app.NotificationManager;
+import android.content.Context;
+import android.content.Intent;
 import android.os.Bundle;
 import android.webkit.WebView;
 import android.widget.Toast;
@@ -99,6 +302,30 @@ public class MainActivity extends BridgeActivity {
         + "return false})()";
 
     private long lastBack = 0;
+    static volatile boolean visible = false;
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        visible = true;
+        // The person is reading now: remove the message notifications
+        ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).cancelAll();
+        getSharedPreferences("songjog_notes", Context.MODE_PRIVATE).edit().clear().apply();
+    }
+
+    @Override
+    public void onPause() {
+        visible = false;
+        super.onPause();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent.getBooleanExtra("songjog_open", false)) {
+            getBridge().getWebView().evaluateJavascript("location.hash='/chat'", null);
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
