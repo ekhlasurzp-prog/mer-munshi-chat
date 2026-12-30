@@ -1,6 +1,7 @@
 import { ChangeEvent, useCallback, useEffect, useState } from 'react'
 import Logo from '../components/Logo'
 import Notice from '../components/Notice'
+import RandomAdmin from '../components/RandomAdmin'
 import { supabase } from '../lib/supabase'
 import { refreshBrand } from '../lib/brand'
 import { FEATURES, refreshFeatures, useFeatures } from '../lib/features'
@@ -275,7 +276,7 @@ export default function Admin() {
 
   return shell(
     <>
-      <p className="mt-2 text-xs text-silver-500">Admins cannot read message text from this panel.</p>
+      <p className="mt-2 text-xs text-silver-500">Admins cannot read message text from this panel, except random chats that a user has reported.</p>
       {stats && (
         <div className="mt-4 grid grid-cols-2 gap-3 text-center">
           {[['Users', stats.users], ['Suspended', stats.suspended], ['Chats', stats.conversations],
@@ -396,6 +397,8 @@ export default function Admin() {
           </li>
         ))}
       </ul>
+
+      <RandomAdmin />
 
       <h2 className="mt-8 text-lg text-gold-200">Reports</h2>
       {reports.length === 0 && <p className="text-sm text-silver-500">No reports.</p>}

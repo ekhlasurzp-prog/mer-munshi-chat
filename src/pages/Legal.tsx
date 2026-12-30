@@ -11,19 +11,22 @@ export default function Legal({ kind }: { kind: 'privacy' | 'terms' }) {
           <p>{brand.name} lets you chat with a username instead of your real name. We try to collect only what the service needs.</p>
           <h2 className="text-lg text-gold-200">What we store</h2>
           <ul className="list-disc space-y-1 pl-5">
-            <li>Your email address and a protected password, for sign-in and recovery. Other users cannot see your email.</li>
+            <li>Your username and a protected password. No email or phone number is needed, so a forgotten password cannot be recovered. A used username is never given to another person, even after the account is deleted.</li>
+            <li>Who you follow from random chats.</li>
             <li>Your username, optional profile photo, and the private names you give to other people.</li>
             <li>Your messages, reactions, and the photos and voice notes you send. The text of recent messages is also saved on your own device so you can read it offline, and is removed when you sign out.</li>
             <li>Blocks and reports you make, and a notification address for your device if you turn on notifications.</li>
           </ul>
           <h2 className="text-lg text-gold-200">Who can access it</h2>
           <ul className="list-disc space-y-1 pl-5">
-            <li>Messages are protected in transit and at rest, but they are not end-to-end encrypted. The site owner, as the operator of the database, could technically read them. The admin panel does not show message text.</li>
+            <li>Messages are protected in transit and at rest, but they are not end-to-end encrypted. The site owner, as the operator of the database, could technically read them. The admin panel does not show message text, except a random chat that one of its two people has reported.</li>
             <li>Our hosting providers (Vercel and Supabase) process data to run the service.</li>
             <li>Notifications only say that a new message arrived and from which username. They never contain message text.</li>
           </ul>
           <h2 className="text-lg text-gold-200">Automatic deletion</h2>
           <p>The administrator may turn on automatic deletion of old messages (after 3 days, 10 days or 1 month). When it is on, a notice appears in the app. Deleted messages and their files cannot be recovered.</p>
+          <h2 className="text-lg text-gold-200">Random chat</h2>
+          <p>A random chat and its photos are deleted from our database and file storage after it is left. If one person reports it, it is kept for 7 days so the administrator can check it, then deleted. The other person can still take a screenshot, so share with care.</p>
           <h2 className="text-lg text-gold-200">Safety checks</h2>
           <p>Messages are checked automatically and refused if they contain sexual words. Photos are checked by Google's AI for nudity before they are delivered, and a photo that is not allowed is deleted. We keep a note that something was blocked, with the account, but never the message or the photo itself.</p>
           <h2 className="text-lg text-gold-200">Ads (Android app)</h2>

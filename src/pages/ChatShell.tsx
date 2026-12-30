@@ -904,6 +904,9 @@ export default function ChatShell() {
           <header className="relative flex items-center gap-3 border-b border-navy-700 p-3">
             <Logo size={40} />
             <h1 className="min-w-0 flex-1 truncate font-display text-lg text-gold-200">{brand.name}</h1>
+            <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-600/20 px-3 py-1 text-xs text-emerald-300">
+              <span className="h-2 w-2 rounded-full bg-emerald-400" />{Object.keys(pres.online).length} active
+            </span>
             <button onClick={() => setTopMenu(!topMenu)} aria-label="More options"
               className="px-2 text-2xl leading-none text-silver-100">&#8942;</button>
             {topMenu && (
@@ -1022,6 +1025,8 @@ export default function ChatShell() {
           {notice && <p className="border-t border-navy-700 p-3 text-center text-xs text-silver-500">{notice}</p>}
 
           <div className="pointer-events-none absolute bottom-28 right-4 z-10 flex flex-col items-end gap-3">
+            <a href="#/random" aria-label="Random chat" title="Random chat"
+              className="pointer-events-auto grid h-12 w-12 place-items-center rounded-2xl bg-gold-400 text-2xl shadow-lg active:scale-95">&#127922;</a>
             {f('ai') && (
               <button onClick={() => openPane(GEMINI)} aria-label="GCM AI chat" title="GCM AI"
                 className="pointer-events-auto grid h-12 w-12 place-items-center overflow-hidden rounded-2xl bg-white shadow-lg ring-1 ring-navy-700 active:scale-95">

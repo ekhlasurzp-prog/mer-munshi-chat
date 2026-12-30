@@ -6,7 +6,7 @@ import { backendConfigured, supabase } from '../lib/supabase'
 
 export default function Auth({ mode }: { mode: 'login' | 'signup' }) {
   const signup = mode === 'signup'
-  const [email, setEmail] = useState('')
+  const [name, setName] = useState('')
   const [password, setPassword] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
@@ -18,15 +18,20 @@ export default function Auth({ mode }: { mode: 'login' | 'signup' }) {
       setMsg('Backend not connected yet. Account creation and sign-in will work after Phase 3.')
       return
     }
-    if (signup && password.length < 10) { setMsg('Use a password of at least 10 characters.'); return }
+    const id = name.trim().toLowerCase()
+    if (signup && !/^[a-z0-9_]{3,20}$/.test(id)) { setMsg('Username: 3 to 20 characters, only small letters, numbers and underscore.'); return }
+    if (signup && password.length < 8) { setMsg('Use a password of at least 8 characters.'); return }
     setBusy(true)
-    // Calls real Supabase Auth, but this path is UNTESTED until Phase 3 sets up the project.
-    const { error } = signup
-      ? await supabase.auth.signUp({ email, password })
-      : await supabase.auth.signInWithPassword({ email, password })
+    if (signup) {
+      const { data, error } = await supabase.functions.invoke('signup', { body: { username: id, password } })
+      if (error || !data?.ok) { setBusy(false); setMsg(data?.error ?? 'Could not create the account. Try again later.'); return }
+    }
+    // The main admins still sign in with their email; everyone else with a username
+    const email = id.includes('@') ? id : `${id}@songjog.example.com`
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
     setBusy(false)
-    if (error) setMsg(error.message)
-    else window.location.replace(signup ? '#/onboarding' : '#/chat')
+    if (error) setMsg(/invalid login/i.test(error.message) ? 'Wrong username or password.' : error.message)
+    else window.location.replace('#/chat')
   }
 
   return (
@@ -38,9 +43,9 @@ export default function Auth({ mode }: { mode: 'login' | 'signup' }) {
           {signup ? 'Create your account' : 'Welcome back'}
         </h1>
         <form onSubmit={submit} className="mt-6 space-y-4">
-          <label className="block text-sm">Email
-            <input className="field mt-1" type="email" autoComplete="email" required
-              value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+          <label className="block text-sm">Username
+            <input className="field mt-1" type="text" autoComplete="username" required autoCapitalize="none" autoCorrect="off"
+              value={name} onChange={(e) => setName(e.target.value.toLowerCase())} placeholder="e.g. night_owl_42" />
           </label>
           <label className="block text-sm">Password
             <input className="field mt-1" type="password" required
@@ -49,7 +54,7 @@ export default function Auth({ mode }: { mode: 'login' | 'signup' }) {
           </label>
           {signup && (
             <p className="text-xs text-silver-300">
-              Your email is used only for sign-in and recovery. It is never shown to other users.
+              No email needed. Write your password down: if you forget it, it cannot be recovered.
             </p>
           )}
           {msg && <Notice message={msg} onClose={() => setMsg('')} />}
