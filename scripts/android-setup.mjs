@@ -90,7 +90,8 @@ function messageNotifications() {
     write(`${res}/drawable/songjog_leaf_${i}.xml`, leaves(g, '#FFA9C3F7', '#D94A82DE', 40))
   })
   write(`${res}/drawable/songjog_stat.xml`, leaves(0, '#99FFFFFF', '#FFFFFFFF', 24))
-  const order = [...gaps.keys(), 6, 6, 6, 6, 6, 6, 6, 6, 6, 6] // move in, then rest joined
+  // The joined logo comes first: a phone that does not animate shows this first picture
+  const order = [6, 6, 6, 6, 6, 6, 6, 6, 6, 6, ...gaps.keys()]
   write(`${res}/drawable/songjog_stat_anim.xml`, `<?xml version="1.0" encoding="utf-8"?>
 <animation-list xmlns:android="http://schemas.android.com/apk/res/android" android:oneshot="false">
 ${order.map((i) => `    <item android:drawable="@drawable/songjog_stat_${i}" android:duration="110" />`).join('\n')}
