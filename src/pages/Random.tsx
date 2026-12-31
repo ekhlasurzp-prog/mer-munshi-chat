@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Avatar from '../components/Avatar'
 import Notice from '../components/Notice'
+import WalkScene from '../components/WalkScene'
 import { usePresence } from '../lib/presence'
 import { Details, getDetails } from '../lib/profile'
 import { supabase } from '../lib/supabase'
@@ -30,6 +31,7 @@ async function shrink(file: File): Promise<string> {
 export default function Random() {
   const [me, setMe] = useState('')
   const [searching, setSearching] = useState(false)
+  const [met, setMet] = useState<Peer | null>(null) // found, while the hug is playing
   const [peer, setPeer] = useState<Peer | null>(null)
   const [lines, setLines] = useState<Line[]>([])
   const [urls, setUrls] = useState<Record<string, string>>({})
@@ -87,7 +89,7 @@ export default function Random() {
         chatRef.current = data.chat_id
         lastId.current = 0
         setLines([]); setUrls({}); setEnded(false); setReported(false); setIFollow(false); setFollowsMe(false); setText('')
-        setPeer(data as Peer)
+        setMet(data as Peer)
         setSearching(false)
         return
       }
@@ -96,6 +98,14 @@ export default function Random() {
     go()
     return () => { stop = true; window.clearTimeout(t) }
   }, [searching])
+
+  // Open the chat after the hug; also if the animation could not run
+  const openMet = () => { if (met && chatRef.current === met.chat_id) { setPeer(met); setMet(null) } }
+  useEffect(() => {
+    if (!met) return
+    const t = window.setTimeout(openMet, 9000)
+    return () => window.clearTimeout(t)
+  }, [met])
 
   useEffect(() => {
     setAbout(null)
@@ -229,12 +239,11 @@ export default function Random() {
           <span className="rounded-full bg-emerald-600/20 px-3 py-1 text-xs text-emerald-300">{active} active now</span>
         </header>
         <div className="mx-auto max-w-sm px-6 py-8 text-center">
-          <div className="relative mx-auto grid h-40 w-40 place-items-center">
-            {searching && <span className="absolute inset-0 animate-ping rounded-full border-2 border-gold-400" />}
-            <span className="leaf grid h-32 w-32 place-items-center bg-gradient-to-br from-[#8fb0ee] to-gold-400 text-5xl shadow-gold">&#127922;</span>
-          </div>
-          <p className="mt-6 text-silver-100">{searching ? 'Looking for someone...' : 'Talk one-to-one with a random person'}</p>
-          {searching
+          <WalkScene searching={searching} found={met !== null} onMet={openMet} />
+          <p className="mt-4 text-silver-100" aria-live="polite">
+            {met ? 'কথা বলার মানুষ পাওয়া গেছে!' : searching ? 'Looking for someone...' : 'Talk one-to-one with a random person'}
+          </p>
+          {met ? null : searching
             ? <button onClick={cancel} className="btn-ghost mt-5 w-full">Cancel</button>
             : <button onClick={() => { setErr(''); setSearching(true) }} className="btn-gold mt-5 w-full">Find someone</button>}
           <p className="mt-4 text-xs text-silver-500">

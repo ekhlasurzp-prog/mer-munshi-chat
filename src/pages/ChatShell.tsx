@@ -1,5 +1,6 @@
 import { ChangeEvent, FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import Logo from '../components/Logo'
+import LiveLogo from '../components/LiveLogo'
 import Notice from '../components/Notice'
 import Avatar from '../components/Avatar'
 import StatusDot from '../components/StatusDot'
@@ -904,7 +905,7 @@ export default function ChatShell() {
       <div className="flex min-h-0 flex-1">
         <aside className={`${active ? 'hidden' : 'relative flex'} w-full flex-col border-r border-navy-700 bg-navy-900 md:flex md:w-80`}>
           <header className="relative flex items-center gap-3 border-b border-navy-700 p-3">
-            <Logo size={40} />
+            <LiveLogo size={40} />
             <h1 className="min-w-0 flex-1 truncate text-xl font-bold tracking-tight text-gold-200">{brand.name}</h1>
             <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-600/20 px-3 py-1 text-xs text-emerald-300">
               <span className="h-2 w-2 rounded-full bg-emerald-400" />{Object.keys(pres.online).length} active
@@ -1032,7 +1033,9 @@ export default function ChatShell() {
 
           <div className="pointer-events-none absolute bottom-28 right-4 z-10 flex flex-col items-end gap-3">
             <a href="#/random" aria-label="Random chat" title="Random chat"
-              className="leaf pointer-events-auto grid h-12 w-12 place-items-center border border-navy-700 bg-navy-900 text-2xl shadow-lg active:scale-95">&#127922;</a>
+              className="leaf pointer-events-auto grid h-12 w-12 place-items-center border border-navy-700 bg-navy-900 text-gold-200 shadow-lg active:scale-95">
+              <svg {...svgp}><circle cx="8" cy="5" r="2.6" /><path d="M6.4 9h3.4l3.2 3.2-1.3 1.3L10 11.8V15l2.4 2.6L13 22h-2.1l-.7-3.6L8 16.2 7 22H4.9l1.6-9z" /><path d="M14 3h7a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-3l-3 2.5V10h-1a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /></svg>
+            </a>
             {f('ai') && (
               <button onClick={() => openPane(GEMINI)} aria-label="GCM AI chat" title="GCM AI"
                 className="leaf pointer-events-auto grid h-12 w-12 place-items-center overflow-hidden bg-white shadow-lg ring-1 ring-navy-700 active:scale-95">
