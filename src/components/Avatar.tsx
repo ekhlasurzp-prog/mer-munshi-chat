@@ -6,11 +6,11 @@ export default function Avatar({ path, name, size = 44 }: { path?: string | null
   const url = path && supabase ? supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl : ''
   const style = { width: size, height: size }
   if (url && !bad) {
-    return <img src={url} alt="" style={style} onError={() => setBad(true)} className="shrink-0 rounded-full object-cover" />
+    return <img src={url} alt="" style={style} onError={() => setBad(true)} className="leaf shrink-0 object-cover" />
   }
   return (
     <span style={{ ...style, fontSize: size * 0.4 }}
-      className="grid shrink-0 place-items-center rounded-full bg-navy-700 text-gold-200">
+      className="leaf grid shrink-0 place-items-center bg-gradient-to-br from-[#8fb0ee] to-gold-400 font-semibold text-white">
       {(name[0] ?? '?').toUpperCase()}
     </span>
   )

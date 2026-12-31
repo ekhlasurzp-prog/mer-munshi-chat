@@ -41,17 +41,17 @@ export default function GeminiPane({ ai, onBack }: { ai: Ai; onBack: () => void 
         {ai.msgs.length > 0 && <button onClick={clearAll} className="text-xs text-silver-300 underline">Clear</button>}
       </header>
 
-      <div className="flex-1 space-y-2 overflow-y-auto p-4">
+      <div className="leaf-bg flex-1 space-y-2 overflow-y-auto p-4">
         {ai.msgs.map((m) => (
           <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-            <div className={`max-w-[85%] rounded-2xl px-4 py-2 ${m.role === 'user' ? 'rounded-br-sm bg-bubble text-white' : 'rounded-bl-sm bg-silver-100 text-navy-950'}`}>
+            <div className={`max-w-[85%] rounded-2xl px-4 py-2 ${m.role === 'user' ? 'bubble-mine' : 'bubble-other'}`}>
               <p className="whitespace-pre-wrap break-words">{m.role === 'user' ? m.text : tidy(m.text)}</p>
             </div>
           </div>
         ))}
         {ai.busy && (
           <div className="flex justify-start">
-            <div className="animate-pulse rounded-2xl rounded-bl-sm bg-silver-100 px-4 py-2 text-navy-950">GCM AI is thinking...</div>
+            <div className="bubble-other animate-pulse px-4 py-2">GCM AI is thinking...</div>
           </div>
         )}
         {ai.error && (

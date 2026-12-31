@@ -4,15 +4,15 @@ import { useEffect, useRef } from 'react'
 type Kind = 'photo' | 'words' | 'offline' | 'mic' | 'file' | 'wait' | 'blocked' | 'account' | 'info'
 
 const LOOK: Record<Kind, { title: string; color: string }> = {
-  photo: { title: 'Photo not allowed', color: '#F5B800' },
-  words: { title: 'Message not allowed', color: '#F5B800' },
-  offline: { title: 'No internet', color: '#5AB2FF' },
-  mic: { title: 'Microphone is off', color: '#B69CFF' },
-  file: { title: 'Check your file', color: '#4FD1C5' },
-  wait: { title: 'Please try again', color: '#5AB2FF' },
-  blocked: { title: 'Could not send', color: '#FFA552' },
-  account: { title: 'Check your details', color: '#FFE08A' },
-  info: { title: 'Please note', color: '#5AB2FF' },
+  photo: { title: 'Photo not allowed', color: '#B45309' },
+  words: { title: 'Message not allowed', color: '#B45309' },
+  offline: { title: 'No internet', color: '#2563EB' },
+  mic: { title: 'Microphone is off', color: '#7C3AED' },
+  file: { title: 'Check your file', color: '#0F766E' },
+  wait: { title: 'Please try again', color: '#2563EB' },
+  blocked: { title: 'Could not send', color: '#C2410C' },
+  account: { title: 'Check your details', color: '#2A5FC7' },
+  info: { title: 'Please note', color: '#2563EB' },
 }
 
 export function noticeKind(m: string): Kind {
@@ -76,14 +76,14 @@ function Art({ kind }: { kind: Kind }) {
 
 const CSS = `
 .nt{display:flex;gap:14px;align-items:center;position:relative;overflow:hidden;text-align:left;padding:14px 16px;border-radius:18px;
- background:#0B1F4A;border:1px solid color-mix(in srgb,currentColor 35%,transparent);box-shadow:0 16px 40px rgba(0,0,0,.45)}
+ background:#fff;border:1px solid color-mix(in srgb,currentColor 35%,transparent);box-shadow:0 16px 40px rgba(48,92,180,.18)}
 .nt-float-card{position:fixed;left:12px;right:12px;bottom:calc(92px + env(safe-area-inset-bottom));max-width:430px;margin:0 auto;z-index:60}
 .nt-icon{position:relative;display:grid;place-items:center;flex:none;width:58px;height:58px;border-radius:50%;background:color-mix(in srgb,currentColor 14%,transparent)}
 .nt-title{display:block;font-weight:600;font-size:15px}
-.nt-text{display:block;margin-top:2px;font-size:13px;line-height:1.4;color:#E8ECF4;overflow-wrap:anywhere}
+.nt-text{display:block;margin-top:2px;font-size:13px;line-height:1.4;color:#17264A;overflow-wrap:anywhere}
 .nt-action{margin-top:8px;padding:5px 14px;border-radius:99px;font-size:13px;font-weight:600;background:currentColor}
-.nt-action span{color:#050B1E}
-.nt-close{align-self:flex-start;font-size:22px;line-height:1;color:#AEB8CC;padding:0 2px}
+.nt-action span{color:#fff}
+.nt-close{align-self:flex-start;font-size:22px;line-height:1;color:#6F7C9C;padding:0 2px}
 .nt-bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:currentColor;transform-origin:left}
 @media (prefers-reduced-motion:no-preference){
  .nt{animation:nt-in .45s cubic-bezier(.2,1.3,.4,1) both}

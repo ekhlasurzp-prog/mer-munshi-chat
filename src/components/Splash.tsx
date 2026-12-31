@@ -23,7 +23,7 @@ export default function Splash({ onDone }: { onDone: () => void }) {
   useEffect(() => {
     // White status bar while the intro plays
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-    const prev = meta?.content ?? '#050B1E'
+    const prev = meta?.content ?? '#F4F7FF'
     if (meta) meta.content = BG
     let url = ''
     let dead = false

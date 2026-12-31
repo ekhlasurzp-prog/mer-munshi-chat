@@ -67,7 +67,7 @@ export default function NotifyBar() {
   return (
     <div className="flex items-center gap-3 bg-navy-800 px-4 py-2 text-sm text-silver-100">
       <span className="flex-1">{msg ? msg : 'Get a notification when a new message arrives.'}</span>
-      {perm === 'default' && <button onClick={turnOn} className="rounded-full bg-gold-400 px-4 py-1 font-semibold text-navy-950">Turn on</button>}
+      {perm === 'default' && <button onClick={turnOn} className="rounded-full bg-gold-400 px-4 py-1 font-semibold text-white">Turn on</button>}
     </div>
   )
 }
