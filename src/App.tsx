@@ -10,6 +10,7 @@ import Random from './pages/Random'
 import NotifyBar from './components/NotifyBar'
 import Splash from './components/Splash'
 import { supabase } from './lib/supabase'
+import { adminResetOpen, dropAdminReset } from './lib/adminReset'
 import { startPresence, stopPresence } from './lib/presence'
 
 // Simple hash routing keeps the project dependency-free for now.
@@ -26,7 +27,8 @@ export default function App() {
     // Google sign-in failed: show the reason on the login page
     if (window.location.search.includes('error_description=')) window.location.hash = '/login'
     // Already signed in? Skip the landing and login pages and open the chat.
-    if (supabase && ['/', '/login'].includes(route())) {
+    if (adminResetOpen()) dropAdminReset() // an admin reset was left half done
+    else if (supabase && ['/', '/login'].includes(route())) {
       supabase.auth.getSession().then(({ data }) => {
         if (data.session) window.location.replace('#/chat')
       })
