@@ -23,6 +23,8 @@ export default function App() {
     const on = () => setPath(route())
     window.addEventListener('hashchange', on)
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})
+    // Google sign-in failed: show the reason on the login page
+    if (window.location.search.includes('error_description=')) window.location.hash = '/login'
     // Already signed in? Skip the landing and login pages and open the chat.
     if (supabase && ['/', '/login'].includes(route())) {
       supabase.auth.getSession().then(({ data }) => {
@@ -46,6 +48,7 @@ export default function App() {
   let view
   if (path === '/login') view = <Auth mode="login" />
   else if (path === '/signup') view = <Auth mode="signup" />
+  else if (path.startsWith('/auth')) view = <Auth mode="login" />
   else if (path === '/onboarding') view = <Onboarding />
   else if (path === '/profile') view = <Profile />
   else if (path === '/admin') view = <Admin />
