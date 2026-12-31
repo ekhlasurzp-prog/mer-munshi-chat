@@ -1,9 +1,12 @@
-import { FormEvent, useEffect, useState } from 'react'
+import { FormEvent, useEffect, useRef, useState } from 'react'
 import AuthShell from '../components/AuthShell'
 import Notice from '../components/Notice'
 import { backendConfigured, supabase } from '../lib/supabase'
+import { clearAdminReset, dropAdminReset, markAdminReset } from '../lib/adminReset'
 
-type Step = 'choose' | 'signin' | 'create' | 'code' | 'forgot' | 'reset'
+type Step = 'choose' | 'signin' | 'create' | 'code' | 'forgot' | 'reset' | 'totp' | 'newpass'
+const MAX_TRIES = 5
+const tooMany = (e: { status?: number; message: string }) => e.status === 429 || /rate limit|too many/i.test(e.message)
 const native = () => Boolean((window as any).Capacitor?.isNativePlatform?.())
 
 // Signed in: new people go to the profile form, everyone else to their chats
@@ -22,6 +25,14 @@ export default function Auth({ mode }: { mode: 'login' | 'signup' }) {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [wait, setWait] = useState(0)
+  const [again, setAgain] = useState('') // admin: the new password a second time
+  const [totp, setTotp] = useState('')
+  const [factor, setFactor] = useState({ id: '', qr: '', secret: '' })
+  const emailDone = useRef('') // the address whose email code was accepted in this reset
+  const tries = useRef(0)
+
+  // Leaving the page in the middle of an admin reset signs out
+  useEffect(() => () => { dropAdminReset() }, [])
 
   // Coming back from Google
   useEffect(() => {
@@ -44,7 +55,10 @@ export default function Auth({ mode }: { mode: 'login' | 'signup' }) {
     return () => window.clearTimeout(t)
   }, [wait])
 
-  const go = (s: Step) => { setStep(s); setMsg(''); setCode(''); setPassword('') }
+  const go = (s: Step) => {
+    if (s !== 'totp' && s !== 'newpass') { dropAdminReset(); emailDone.current = ''; tries.current = 0 }
+    setStep(s); setMsg(''); setCode(''); setPassword(''); setAgain(''); setTotp('')
+  }
   const clean = () => email.trim().toLowerCase()
 
   async function google() {
@@ -69,7 +83,8 @@ export default function Auth({ mode }: { mode: 'login' | 'signup' }) {
     setMsg('')
     if (!backendConfigured || !supabase) { setMsg('Backend not connected yet.'); return }
     const address = clean()
-    if ((step === 'create' || step === 'reset') && password.length < 8) { setMsg('Use a password of at least 8 characters.'); return }
+    if ((step === 'create' || step === 'reset' || step === 'newpass') && password.length < 8) { setMsg('Use a password of at least 8 characters.'); return }
+    if (step === 'newpass' && password !== again) { setMsg('The two passwords are not the same.'); return }
     setBusy(true)
     try {
       if (step === 'signin') {
@@ -94,18 +109,67 @@ export default function Auth({ mode }: { mode: 'login' | 'signup' }) {
         if (error) setMsg(error.message)
         else { go('reset'); setWait(60) }
       } else if (step === 'reset') {
-        const { data: s } = await supabase.auth.getSession()
-        if (!s.session) {
+        if (emailDone.current !== address) {
           const { error } = await supabase.auth.verifyOtp({ email: address, token: code, type: 'recovery' })
-          if (error) { setMsg('That code is wrong or too old.'); return }
+          if (error) { setMsg(tooMany(error) ? 'Too many attempts. Wait a few minutes.' : 'That email code is wrong or has expired.'); return }
+          emailDone.current = address
         }
+        // The server says who is an admin; nothing here is decided by the email address
+        const [role, aal] = await Promise.all([supabase.rpc('am_i_admin'), supabase.auth.mfa.getAuthenticatorAssuranceLevel()])
+        if (role.error || aal.error) { setMsg('Could not check the account. Please try again.'); return }
+        if (role.data === true || aal.data?.nextLevel === 'aal2') { await askTotp(); return }
         const { error } = await supabase.auth.updateUser({ password })
         if (error) setMsg(error.message)
         else await enter()
+      } else if (step === 'totp') {
+        await checkTotp()
+      } else if (step === 'newpass') {
+        const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+        if (aal?.currentLevel !== 'aal2') { go('forgot'); setMsg('Please verify again.'); return }
+        const { error } = await supabase.auth.updateUser({ password })
+        if (error) { setMsg(error.message); return }
+        await supabase.auth.signOut()
+        clearAdminReset()
+        go('signin')
+        setMsg('Password changed. Sign in with your new password.')
       }
     } finally {
       setBusy(false)
     }
+  }
+
+  // Admins: authenticator code (set up first if they have none)
+  async function askTotp() {
+    markAdminReset()
+    const mfa = supabase!.auth.mfa
+    const { data: list, error } = await mfa.listFactors()
+    if (error) { setMsg(error.message); return }
+    const ready = list.totp.find((x) => x.status === 'verified')
+    if (ready) setFactor({ id: ready.id, qr: '', secret: '' })
+    else {
+      for (const x of list.all) if (x.status !== 'verified') await mfa.unenroll({ factorId: x.id })
+      const made = await mfa.enroll({ factorType: 'totp', friendlyName: 'Munshi Admin' })
+      if (made.error) { setMsg(made.error.message); return }
+      setFactor({ id: made.data.id, qr: made.data.totp.qr_code, secret: made.data.totp.secret })
+    }
+    go('totp')
+  }
+
+  async function checkTotp() {
+    const mfa = supabase!.auth.mfa
+    const ch = await mfa.challenge({ factorId: factor.id })
+    const done = ch.error ? ch : await mfa.verify({ factorId: factor.id, challengeId: ch.data.id, code: totp })
+    if (done.error) {
+      if (tooMany(done.error)) { setMsg('Too many attempts. Wait a few minutes.'); return }
+      tries.current += 1
+      setTotp('')
+      if (tries.current >= MAX_TRIES) { go('choose'); setMsg('Too many wrong authenticator codes. Start again later.'); return }
+      setMsg('Wrong or expired authenticator code. Use the newest 6 digits.')
+      return
+    }
+    const { data: aal } = await mfa.getAuthenticatorAssuranceLevel()
+    if (aal?.currentLevel !== 'aal2') { setMsg('Verification did not finish. Please try again.'); return }
+    go('newpass')
   }
 
   async function resend() {
@@ -120,7 +184,7 @@ export default function Auth({ mode }: { mode: 'login' | 'signup' }) {
   const title = {
     choose: mode === 'signup' ? 'Join Songjog' : 'Login or Sign Up',
     signin: 'Sign in with email', create: 'Create your account', code: 'Check your email',
-    forgot: 'Forgot your password?', reset: 'Set a new password',
+    forgot: 'Forgot your password?', reset: 'Set a new password', totp: 'Authenticator code', newpass: 'New admin password',
   }[step]
   const needsCode = step === 'code' || step === 'reset'
 
@@ -143,7 +207,20 @@ export default function Auth({ mode }: { mode: 'login' | 'signup' }) {
       ) : (
         <form onSubmit={submit} className="mt-5 space-y-4 text-left">
           {needsCode && <p className="text-center text-sm text-[#5a6785]">We sent a code to <b>{clean()}</b>. Look in Spam too.</p>}
-          {!needsCode && (
+          {step === 'totp' && (
+            <>
+              {factor.secret ? (
+                <div className="space-y-2 text-center text-sm">
+                  <p>Admin accounts need an authenticator app. Add this key in Google Authenticator ("Enter a setup key"), then type the 6-digit code.</p>
+                  <p className="select-all break-all rounded-xl bg-[#f5f8ff] p-3 font-mono">{factor.secret}</p>
+                  {factor.qr && <img src={factor.qr} alt="QR code for the authenticator app" className="mx-auto h-36 w-36" />}
+                </div>
+              ) : <p className="text-center text-sm text-[#5a6785]">Open Google Authenticator and type the 6-digit code.</p>}
+              <input className="field text-center text-2xl tracking-[0.3em]" inputMode="numeric" autoComplete="one-time-code" aria-label="Authenticator code"
+                required minLength={6} maxLength={6} value={totp} onChange={(e) => setTotp(e.target.value.replace(/\D/g, ''))} />
+            </>
+          )}
+          {!needsCode && step !== 'totp' && step !== 'newpass' && (
             <label className="block text-sm">Email
               <input className="field mt-1" type="email" required autoComplete="email" value={email}
                 onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
@@ -155,14 +232,20 @@ export default function Auth({ mode }: { mode: 'login' | 'signup' }) {
                 required minLength={6} maxLength={10} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
             </label>
           )}
-          {(step === 'signin' || step === 'create' || step === 'reset') && (
-            <label className="block text-sm">{step === 'reset' ? 'New password' : 'Password'}
+          {(step === 'signin' || step === 'create' || step === 'reset' || step === 'newpass') && (
+            <label className="block text-sm">{step === 'reset' || step === 'newpass' ? 'New password' : 'Password'}
               <input className="field mt-1" type="password" required value={password}
                 autoComplete={step === 'signin' ? 'current-password' : 'new-password'} onChange={(e) => setPassword(e.target.value)} />
             </label>
           )}
+          {step === 'newpass' && (
+            <label className="block text-sm">Confirm password
+              <input className="field mt-1" type="password" required autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+            </label>
+          )}
+          {needsCode && <p className="text-center text-xs text-[#8a95ae]">The email can take a few minutes. Only the newest code works.</p>}
           <button className="sj-primary" disabled={busy}>
-            {busy ? 'Please wait...' : { signin: 'Sign in', create: 'Create account', code: 'Confirm', forgot: 'Send code', reset: 'Save password' }[step]}
+            {busy ? 'Please wait...' : { signin: 'Sign in', create: 'Create account', code: 'Confirm', forgot: 'Send code', reset: 'Save password', totp: 'Verify', newpass: 'Save password' }[step]}
           </button>
           <p className="flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm">
             {step === 'signin' && <><button type="button" className="sj-link" onClick={() => go('create')}>Create an account</button>

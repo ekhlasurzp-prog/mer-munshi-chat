@@ -2,6 +2,7 @@ import { ChangeEvent, useCallback, useEffect, useState } from 'react'
 import Logo from '../components/Logo'
 import Notice from '../components/Notice'
 import RandomAdmin from '../components/RandomAdmin'
+import RemoveAccounts from '../components/RemoveAccounts'
 import { supabase } from '../lib/supabase'
 import { refreshBrand } from '../lib/brand'
 import { FEATURES, refreshFeatures, useFeatures } from '../lib/features'
@@ -432,6 +433,8 @@ export default function Admin() {
           </li>
         ))}
       </ul>
+
+      <RemoveAccounts onDone={load} />
 
       <h2 className="mt-8 text-lg text-gold-200">Audit log</h2>
       <ul className="mb-10 space-y-1 text-xs text-silver-300">
