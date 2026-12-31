@@ -5,4 +5,4 @@ const key = import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_Xex0Fd7YNq
 
 // Public (publishable) key only. Row Level Security protects the data.
 export const backendConfigured = Boolean(url && key)
-export const supabase = backendConfigured ? createClient(url, key) : null
+export const supabase = backendConfigured ? createClient(url, key, { auth: { flowType: 'pkce' } }) : null
