@@ -59,7 +59,11 @@ if (!styles.includes('windowSplashScreenBackground')) {
 // The screen shown while the app loads: white, also when the phone is in dark mode
 if (!styles.includes('android:windowBackground')) {
   styles = styles.replace(/(<style name="AppTheme\.NoActionBar"[^>]*>)/, `$1
-        <item name="android:windowBackground">@color/songjog_white</item>`)
+        <item name="android:windowBackground">@color/songjog_white</item>
+        <item name="android:statusBarColor">@color/songjog_white</item>
+        <item name="android:navigationBarColor">@color/songjog_white</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>`)
 }
 fs.writeFileSync(stylesFile, styles)
 
