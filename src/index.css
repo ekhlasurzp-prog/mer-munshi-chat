@@ -2,21 +2,27 @@
 @tailwind components;
 @tailwind utilities;
 
+html { color-scheme: light; }
 html, body, #root { height: 100%; }
 body {
-  margin: 0; background: #050B1E; color: #E8ECF4; font-family: Inter, system-ui, sans-serif;
+  margin: 0; background: #F4F7FF; color: #17264A; font-family: Inter, system-ui, sans-serif;
   padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
 }
-:focus-visible { outline: 2px solid #F5B800; outline-offset: 2px; }
+:focus-visible { outline: 2px solid #3F7BE0; outline-offset: 2px; }
 @media (prefers-reduced-motion: no-preference) {
   .logo-float { animation: float 6s ease-in-out infinite; }
 }
 @keyframes float { 50% { transform: translateY(-8px); } }
 
 @layer components {
-  .btn-gold { @apply inline-flex items-center justify-center rounded-full bg-gradient-to-b from-gold-200 to-gold-400 px-6 py-3 font-semibold text-navy-950 shadow-lg active:scale-95 transition; }
-  .btn-ghost { @apply inline-flex items-center justify-center rounded-full border border-gold-400/70 px-6 py-3 font-semibold text-gold-200 active:scale-95 transition; }
-  .field { @apply w-full rounded-xl border border-navy-700 bg-navy-900 px-4 py-3 text-silver-100 placeholder:text-silver-500; }
+  .btn-gold { @apply inline-flex items-center justify-center rounded-2xl bg-gradient-to-r from-gold-600 to-gold-400 px-6 py-3 font-semibold text-white shadow-soft active:scale-95 transition; }
+  .btn-ghost { @apply inline-flex items-center justify-center rounded-2xl border border-navy-700 bg-navy-900 px-6 py-3 font-semibold text-gold-200 active:scale-95 transition; }
+  /* Message bubbles shaped like the two logo leaves: the sharp corner points to the writer */
+  .bubble-mine { @apply bg-gradient-to-br from-gold-400 to-gold-600 text-white shadow-soft; border-radius: 20px 20px 4px 20px; }
+  .bubble-other { @apply border border-navy-700 bg-navy-900 text-silver-100 shadow-soft; border-radius: 20px 20px 20px 4px; }
+  .leaf { border-radius: 50% 50% 50% 16%; }
+  .card { @apply rounded-3xl border border-navy-700 bg-navy-900 p-4 shadow-soft; }
+  .field { @apply w-full rounded-2xl border border-navy-700 bg-navy-900 px-4 py-3 text-silver-100 placeholder:text-silver-500; }
 }
 /* Sign-in and welcome screens (light, in the colours of the Songjog logo) */
 .sj-auth { position: relative; min-height: 100%; overflow-x: hidden; display: flex; align-items: center; justify-content: center; padding: 24px 16px; background: linear-gradient(160deg, #eef4ff, #fdfdfd 55%, #e6eefe); color: #1c2a4a; }
@@ -44,3 +50,10 @@ body {
 }
 @keyframes sj-from-left { from { transform: translateX(-60px); opacity: 0; } }
 @keyframes sj-from-right { from { transform: translateX(60px); opacity: 0; } }
+
+/* Two faint logo leaves behind chats and page headers */
+.leaf-bg {
+  background-color: #F4F7FF;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 80'%3E%3Cpath fill='%238FB0EE' fill-opacity='.13' d='M35 8c17 0 31 14 31 31S52 70 35 70H6c-1 0-2-1-2-2V39C4 22 18 8 35 8z'/%3E%3Cpath fill='%234A82DE' fill-opacity='.10' d='M67 26c-16 0-29 11-29 26s13 24 29 24h27c1 0 2-1 2-2V52c0-15-13-26-29-26z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: center; background-size: min(80%, 420px);
+}
