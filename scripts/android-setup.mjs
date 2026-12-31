@@ -247,6 +247,18 @@ public class SongjogDismiss extends BroadcastReceiver {
 }
 `)
 
+  // Lets the browser return to the app after Google sign-in
+  if (!x.includes('android:scheme="com.songjog.chat"')) {
+    x = x.replace('</activity>', `    <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.songjog.chat" android:host="auth" />
+            </intent-filter>
+        </activity>`)
+    if (!x.includes('android:scheme="com.songjog.chat"')) throw new Error('Could not add the sign-in link to AndroidManifest.xml')
+  }
+
   // Our service takes the place of the plugin's one
   if (!x.includes('SongjogMessagingService')) {
     if (!x.includes('xmlns:tools')) x = x.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ')
@@ -320,9 +332,21 @@ public class MainActivity extends BridgeActivity {
         super.onPause();
     }
 
+    private void finishSignIn(Intent intent, long delay) {
+        if (intent == null || intent.getData() == null) return;
+        if (!"com.songjog.chat".equals(intent.getData().getScheme())) return;
+        String code = intent.getData().getQueryParameter("code");
+        // Only plain characters may go into the page
+        final String safe = code != null && code.matches("[A-Za-z0-9._-]{1,200}") ? code : null;
+        final String target = safe != null ? "/auth?code=" + safe : "/login";
+        getBridge().getWebView().postDelayed(() ->
+                getBridge().getWebView().evaluateJavascript("location.hash='" + target + "'", null), delay);
+    }
+
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        finishSignIn(intent, 0);
         if (intent.getBooleanExtra("songjog_open", false)) {
             getBridge().getWebView().evaluateJavascript("location.hash='/chat'", null);
         }
@@ -331,6 +355,8 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // The app was closed while the person was in the browser: wait for the page, then finish
+        if (savedInstanceState == null) finishSignIn(getIntent(), 2500);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
