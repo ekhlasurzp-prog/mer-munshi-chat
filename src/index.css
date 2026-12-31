@@ -57,3 +57,15 @@ body {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 80'%3E%3Cpath fill='%238FB0EE' fill-opacity='.13' d='M35 8c17 0 31 14 31 31S52 70 35 70H6c-1 0-2-1-2-2V39C4 22 18 8 35 8z'/%3E%3Cpath fill='%234A82DE' fill-opacity='.10' d='M67 26c-16 0-29 11-29 26s13 24 29 24h27c1 0 2-1 2-2V52c0-15-13-26-29-26z'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: center; background-size: min(80%, 420px);
 }
+
+/* Moving logo on the home screen */
+.live-logo { overflow: visible; }
+.live-left, .live-right { transform-box: fill-box; transform-origin: bottom center; }
+@media (prefers-reduced-motion: no-preference) {
+  .live-left { animation: live-left 2.8s ease-in-out infinite; }
+  .live-right { animation: live-right 2.8s ease-in-out infinite; }
+  .live-dot { animation: live-dot 1.4s ease-in-out infinite; }
+}
+@keyframes live-left { 0%, 100% { transform: translateX(0) rotate(0); } 50% { transform: translateX(-3px) rotate(-7deg); } }
+@keyframes live-right { 0%, 100% { transform: translateX(0) rotate(0); } 50% { transform: translateX(3px) rotate(7deg); } }
+@keyframes live-dot { 0%, 60%, 100% { transform: translateY(0); opacity: .6; } 30% { transform: translateY(-4px); opacity: 1; } }
