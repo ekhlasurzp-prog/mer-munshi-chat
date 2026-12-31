@@ -21,7 +21,7 @@ export default function Landing() {
           <a href="#/login" className="btn-ghost">Sign In</a>
         </div>
         <p className="mt-10 max-w-sm text-xs text-silver-500">
-          Chat with a username, not your real name. We will explain exactly what data is stored
+          Your email is never shown to other users. We will explain exactly what data is stored
           before you sign up. No messaging service can promise complete anonymity.
         </p>
         <p className="mt-6 text-xs text-silver-500">

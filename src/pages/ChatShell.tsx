@@ -13,6 +13,7 @@ import GeminiPane from '../components/GeminiPane'
 import { outboxAll, outboxClear, outboxDelete, outboxPut } from '../lib/outbox'
 import type { OutItem } from '../lib/outbox'
 import { supabase } from '../lib/supabase'
+import { useNames } from '../lib/profile'
 import { useBrand } from '../lib/brand'
 import { clearCache, readCache, writeCache } from '../lib/offline'
 
@@ -164,6 +165,7 @@ export default function ChatShell() {
   const [recSec, setRecSec] = useState(0)
   const [anns, setAnns] = useState<Ann[]>([])
   const [contacts, setContacts] = useState<Contact[]>([])
+  const names = useNames([...convs.map((c) => c.peerId), ...contacts.map((c) => c.id), ...found.map((u) => u.id)])
   const [joined, setJoined] = useState('')
   const [welcome, setWelcome] = useState('')
   const [seenAt, setSeenAt] = useState(readSeen)
@@ -519,7 +521,7 @@ export default function ChatShell() {
       .eq('conversation_id', active).eq('user_id', me).then(() => {})
   }, [active, me, thread.length, serverThread.length, visible])
 
-  const nameOf = (c: Conv) => (c.peerId && nicks[c.peerId]) || c.username
+  const nameOf = (c: Conv) => (c.peerId && (nicks[c.peerId] || names[c.peerId])) || c.username
 
   async function loadOlder() {
     const cid = activeRef.current
@@ -940,7 +942,7 @@ export default function ChatShell() {
                 <button onClick={() => startChat(u.id)}
                   className="flex w-full items-center gap-3 border-b border-navy-800 p-3 text-left active:bg-navy-800">
                   <Avatar path={u.avatar_path} name={u.username} />
-                  <span className="flex-1">@{u.username}<span className="block text-xs text-silver-500">Start chat</span></span>
+                  <span className="flex-1">{names[u.id] ?? `@${u.username}`}<span className="block text-xs text-silver-500">@{u.username} &middot; Start chat</span></span>
                 </button>
               </li>
             ))}
@@ -1009,10 +1011,10 @@ export default function ChatShell() {
               <li key={c.id} className="flex items-center border-b border-navy-800">
                 <button onClick={() => startChat(c.id)}
                   className="flex min-w-0 flex-1 items-center gap-3 p-3 text-left active:bg-navy-800">
-                  <Avatar path={c.avatar} name={nicks[c.id] || c.username} />
+                  <Avatar path={c.avatar} name={nicks[c.id] || names[c.id] || c.username} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2 font-medium">
-                      <span className="truncate">{nicks[c.id] || c.username}</span>
+                      <span className="truncate">{nicks[c.id] || names[c.id] || c.username}</span>
                       {onlineOf(c.id) && <OnlineDot />}
                     </span>
                     <span className="block text-xs text-silver-500">{chatPeers.has(c.id) ? 'Open chat' : 'Tap to chat'}</span>

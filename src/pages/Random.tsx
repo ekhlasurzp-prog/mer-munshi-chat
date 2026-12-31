@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Avatar from '../components/Avatar'
 import Notice from '../components/Notice'
 import { usePresence } from '../lib/presence'
+import { Details, getDetails } from '../lib/profile'
 import { supabase } from '../lib/supabase'
 
 // Random one-to-one chat. Nothing is saved on the phone; leaving deletes the chat on the server.
@@ -41,6 +42,7 @@ export default function Random() {
   const [busy, setBusy] = useState(false)
   const [following, setFollowing] = useState<Person[]>([])
   const [followers, setFollowers] = useState(0)
+  const [about, setAbout] = useState<Details | null>(null)
   const pres = usePresence()
   const chatRef = useRef<string | null>(null)
   const lastId = useRef(0)
@@ -94,6 +96,13 @@ export default function Random() {
     go()
     return () => { stop = true; window.clearTimeout(t) }
   }, [searching])
+
+  useEffect(() => {
+    setAbout(null)
+    let stop = false
+    if (peer) getDetails([peer.peer_id]).then((d) => { if (!stop) setAbout(d[peer.peer_id] ?? null) })
+    return () => { stop = true }
+  }, [peer])
 
   // While chatting: fetch new messages every 2 seconds
   useEffect(() => {
@@ -259,7 +268,7 @@ export default function Random() {
         <button onClick={() => leave(false)} aria-label="Leave chat" className="px-2 text-2xl text-silver-100">&larr;</button>
         <Avatar path={peer.peer_avatar} name={peer.peer_name} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium">@{peer.peer_name}</span>
+          <span className="block truncate font-medium">{about?.display_name ?? `@${peer.peer_name}`}</span>
           <span className="block truncate text-xs text-silver-500">{followsMe ? 'Follows you' : 'Random chat'}</span>
         </span>
         <button onClick={follow} className={iFollow ? 'rounded-full border border-navy-700 px-3 py-1 text-sm text-silver-300' : 'rounded-full bg-gold-400 px-3 py-1 text-sm font-semibold text-navy-950'}>
@@ -271,6 +280,12 @@ export default function Random() {
         <button onClick={block} className="underline">Block</button>
       </div>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+        {about && (about.bio || about.district || about.interests.length > 0) && (
+          <div className="mx-auto max-w-xs rounded-xl bg-navy-900 p-3 text-center text-xs text-silver-300">
+            {about.bio && <p className="break-words">{about.bio}</p>}
+            <p className="mt-1 text-silver-500">{[about.district, ...about.interests].filter(Boolean).join(' · ')}</p>
+          </div>
+        )}
         {lines.map((m) => (
           <div key={m.id} className={`flex ${m.mine ? 'justify-end' : 'justify-start'}`}>
             <div className={`max-w-[80%] rounded-2xl px-3 py-2 ${m.mine ? 'bg-navy-700' : 'bg-navy-800'}`}>

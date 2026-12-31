@@ -8,10 +8,11 @@ export default function Legal({ kind }: { kind: 'privacy' | 'terms' }) {
       {kind === 'privacy' ? (
         <>
           <h1 className="font-display text-3xl text-gold-200">Privacy policy</h1>
-          <p>{brand.name} lets you chat with a username instead of your real name. We try to collect only what the service needs.</p>
+          <p>{brand.name} shows your chosen name and username to others, never your email address. We try to collect only what the service needs.</p>
           <h2 className="text-lg text-gold-200">What we store</h2>
           <ul className="list-disc space-y-1 pl-5">
-            <li>Your username and a protected password. No email or phone number is needed, so a forgotten password cannot be recovered. A used username is never given to another person, even after the account is deleted.</li>
+            <li>Your email address (from you or from Google) and, if you set one, a protected password. Other users cannot see your email.</li>
+            <li>The name, bio, district and interests you choose to add. Other signed-in users can see them.</li>
             <li>Who you follow from random chats.</li>
             <li>Your username, optional profile photo, and the private names you give to other people.</li>
             <li>Your messages, reactions, and the photos and voice notes you send. The text of recent messages is also saved on your own device so you can read it offline, and is removed when you sign out.</li>

@@ -1,54 +1,97 @@
-import { useState } from 'react'
-import Logo from '../components/Logo'
+import { ChangeEvent, useEffect, useState } from 'react'
+import AuthShell from '../components/AuthShell'
+import DetailsFields from '../components/DetailsFields'
 import Notice from '../components/Notice'
-import StatusBanner from '../components/StatusBanner'
-import { backendConfigured, supabase } from '../lib/supabase'
+import { Details, EMPTY, saveDetails } from '../lib/profile'
+import { supabase } from '../lib/supabase'
 
 const VALID = /^[a-z0-9_]{3,20}$/
 
+// Square photo, small and quick to upload
+async function square(file: File): Promise<Blob> {
+  const img = await createImageBitmap(file)
+  const side = Math.min(img.width, img.height)
+  const c = document.createElement('canvas')
+  c.width = c.height = Math.min(256, side)
+  c.getContext('2d')!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, c.width, c.height)
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('image'))), 'image/jpeg', 0.85))
+}
+
 export default function Onboarding() {
+  const [uid, setUid] = useState('')
+  const [details, setDetails] = useState<Details>(EMPTY)
   const [name, setName] = useState('')
+  const [photo, setPhoto] = useState<Blob | null>(null)
+  const [preview, setPreview] = useState('')
+  const [agree, setAgree] = useState(false)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
-  const ok = VALID.test(name)
+
+  useEffect(() => {
+    if (!supabase) return
+    supabase.auth.getUser().then(async ({ data }) => {
+      if (!data.user) { window.location.replace('#/login'); return }
+      const { data: p } = await supabase!.from('profiles').select('id').eq('id', data.user.id).maybeSingle()
+      if (p) { window.location.replace('#/chat'); return }
+      setUid(data.user.id)
+      // Google tells us the name; the person can change it
+      const full = String(data.user.user_metadata?.full_name ?? '').slice(0, 40)
+      setDetails((d) => ({ ...d, display_name: d.display_name || full }))
+    })
+  }, [])
+
+  async function pick(e: ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    try {
+      const b = await square(f)
+      setPhoto(b)
+      setPreview(URL.createObjectURL(b))
+    } catch { setMsg('Please choose an image.') }
+  }
+
+  const ok = Boolean(uid) && details.display_name.trim().length > 0 && VALID.test(name) && agree
 
   async function save() {
-    setMsg('')
-    if (!backendConfigured || !supabase) { setMsg('Backend not connected yet.'); return }
-    setBusy(true)
-    const { data } = await supabase.auth.getUser()
-    if (!data.user) {
-      setBusy(false)
-      setMsg('You are not signed in. Please sign in first.')
-      return
-    }
-    const { error } = await supabase.from('profiles').insert({ id: data.user.id, username: name })
-    setBusy(false)
+    if (!supabase || !ok) return
+    setBusy(true); setMsg('')
+    const { error } = await supabase.from('profiles').insert({ id: uid, username: name })
     if (error) {
+      setBusy(false)
       setMsg(error.code === '23505' ? 'That username is already taken. Try another.' : error.message)
       return
     }
-    window.location.hash = '/chat'
+    const saved = await saveDetails(uid, details)
+    if (photo) {
+      const path = `${uid}/${crypto.randomUUID()}.jpg`
+      const up = await supabase.storage.from('avatars').upload(path, photo, { contentType: 'image/jpeg' })
+      if (!up.error) await supabase.from('profiles').update({ avatar_path: path }).eq('id', uid)
+    }
+    if (saved.error) window.alert('Your account is ready, but your name could not be saved. Add it again on your Profile page.')
+    window.location.replace('#/chat')
   }
 
   return (
-    <div className="min-h-full bg-[radial-gradient(ellipse_at_top,#142C63_0%,#050B1E_60%)]">
-      <StatusBanner />
-      <main className="mx-auto max-w-sm px-6 py-10">
-        <div className="flex justify-center"><Logo size={90} glow /></div>
-        <h1 className="mt-6 text-center font-display text-3xl text-gold-200">Choose your username</h1>
-        <p className="mt-2 text-center text-sm text-silver-300">
-          This is the only name other people see. Your email stays private.
-        </p>
-        <input className="field mt-6" value={name} autoCapitalize="none" autoCorrect="off"
+    <AuthShell>
+      <h1>Set up your profile</h1>
+      <label className="mx-auto mt-5 grid h-24 w-24 cursor-pointer place-items-center overflow-hidden rounded-full border-2 border-dashed border-[#8fb0ee] bg-[#f5f8ff] text-sm text-[#3566c4]">
+        {preview ? <img src={preview} alt="Your photo" className="h-full w-full object-cover" /> : 'Add photo'}
+        <input type="file" accept="image/*" className="hidden" onChange={pick} />
+      </label>
+      <div className="mt-5"><DetailsFields value={details} onChange={setDetails} /></div>
+      <label className="mt-4 block text-left text-sm">Username <span className="opacity-60">(friends find you with this)</span>
+        <input className="field mt-1" value={name} autoCapitalize="none" autoCorrect="off" maxLength={20}
           onChange={(e) => setName(e.target.value.toLowerCase())} placeholder="e.g. night_owl_42" />
-        <p className="mt-2 text-xs text-silver-500">3 to 20 characters: lowercase letters, numbers, underscore.</p>
-        {name && !ok && <p className="mt-2 text-sm text-gold-200">That username format is not allowed.</p>}
-        {msg && <Notice message={msg} onClose={() => setMsg('')} />}
-        <button onClick={save} disabled={!ok || busy} className="btn-gold mt-6 w-full disabled:opacity-40">
-          Save username
-        </button>
-      </main>
-    </div>
+      </label>
+      {name && !VALID.test(name) && <p className="mt-1 text-left text-xs text-[#9a6a00]">3 to 20 characters: small letters, numbers, underscore.</p>}
+      <label className="mt-4 flex items-start gap-2 text-left text-sm">
+        <input type="checkbox" className="mt-1" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+        <span>I am 18 or older and I will be respectful to others.</span>
+      </label>
+      {msg && <Notice message={msg} onClose={() => setMsg('')} />}
+      <button onClick={save} disabled={!ok || busy} className="sj-primary mt-5">{busy ? 'Please wait...' : 'Start chatting'}</button>
+      <p className="mt-3 text-xs text-[#8a95ae]">Your name, photo, bio, district and interests can be seen by other users. Your email cannot.</p>
+    </AuthShell>
   )
 }

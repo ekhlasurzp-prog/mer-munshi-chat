@@ -1,5 +1,7 @@
 import { ChangeEvent, useEffect, useState } from 'react'
 import Avatar from '../components/Avatar'
+import DetailsFields from '../components/DetailsFields'
+import { Details, EMPTY, getDetails, saveDetails } from '../lib/profile'
 import Notice from '../components/Notice'
 import { supabase } from '../lib/supabase'
 import { clearCache } from '../lib/offline'
@@ -29,6 +31,9 @@ export default function Profile() {
   const [admin, setAdmin] = useState(false)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [email, setEmail] = useState('')
+  const [details, setDetails] = useState<Details>(EMPTY)
+  const [saved, setSaved] = useState(false)
   const [anns, setAnns] = useState<{ id: string; body: string; created_at: string }[]>([])
 
   useEffect(() => {
@@ -41,6 +46,10 @@ export default function Profile() {
       const { data: p } = await sb.from('profiles').select('username, avatar_path').eq('id', data.user.id).maybeSingle()
       if (!p) { window.location.hash = '/onboarding'; return }
       setName(p.username); setAvatar(p.avatar_path)
+      // The '@songjog.example.com' addresses are not real email addresses
+      setEmail(data.user.email?.endsWith('@songjog.example.com') ? '' : (data.user.email ?? ''))
+      const mine = (await getDetails([data.user.id]))[data.user.id]
+      if (mine) setDetails(mine)
       const { data: a } = await sb.rpc('am_i_admin')
       setAdmin(a === true)
       const { data: an } = await sb.from('announcements').select('id, body, created_at').order('created_at', { ascending: false }).limit(10)
@@ -65,6 +74,16 @@ export default function Profile() {
       setAvatar(path)
     } catch (er: any) { setMsg(er?.message ?? String(er)) }
     setBusy(false)
+  }
+
+  async function saveMine() {
+    if (!uid) return
+    if (!details.display_name.trim()) { setMsg('Please write your name.'); return }
+    setBusy(true); setMsg(''); setSaved(false)
+    const { error } = await saveDetails(uid, details)
+    setBusy(false)
+    if (error) setMsg(error.message)
+    else setSaved(true)
   }
 
   async function removePhoto() {
@@ -102,7 +121,9 @@ export default function Profile() {
       <a href="#/chat" className="text-gold-200">&larr; Back to chats</a>
       <div className="mt-6 flex flex-col items-center gap-3">
         <Avatar path={avatar} name={name || '?'} size={110} />
-        <p className="text-xl">@{name}</p>
+        <p className="text-xl">{details.display_name || `@${name}`}</p>
+        {details.display_name && <p className="text-sm text-silver-300">@{name}</p>}
+        {email && <p className="text-xs text-silver-500">{email} (only you can see this)</p>}
         {f('profile_photo') && (
           <div className="flex gap-3">
             <label className="btn-gold cursor-pointer px-4 py-2 text-sm">
@@ -117,6 +138,12 @@ export default function Profile() {
         </p>
       </div>
       {msg && <Notice message={msg} onClose={() => setMsg('')} />}
+
+      <div className="mt-8">
+        <h2 className="mb-3 text-lg text-gold-200">About you</h2>
+        <DetailsFields value={details} onChange={(d) => { setDetails(d); setSaved(false) }} />
+        <button onClick={saveMine} disabled={busy} className="btn-gold mt-4 w-full">{saved ? 'Saved' : 'Save'}</button>
+      </div>
 
       {f('online') && (
       <div className="mt-8 space-y-2 text-sm">
