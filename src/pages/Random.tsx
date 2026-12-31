@@ -231,7 +231,7 @@ export default function Random() {
         <div className="mx-auto max-w-sm px-6 py-8 text-center">
           <div className="relative mx-auto grid h-40 w-40 place-items-center">
             {searching && <span className="absolute inset-0 animate-ping rounded-full border-2 border-gold-400" />}
-            <span className="grid h-32 w-32 place-items-center rounded-full bg-navy-800 text-5xl">&#127922;</span>
+            <span className="leaf grid h-32 w-32 place-items-center bg-gradient-to-br from-[#8fb0ee] to-gold-400 text-5xl shadow-gold">&#127922;</span>
           </div>
           <p className="mt-6 text-silver-100">{searching ? 'Looking for someone...' : 'Talk one-to-one with a random person'}</p>
           {searching
@@ -271,7 +271,7 @@ export default function Random() {
           <span className="block truncate font-medium">{about?.display_name ?? `@${peer.peer_name}`}</span>
           <span className="block truncate text-xs text-silver-500">{followsMe ? 'Follows you' : 'Random chat'}</span>
         </span>
-        <button onClick={follow} className={iFollow ? 'rounded-full border border-navy-700 px-3 py-1 text-sm text-silver-300' : 'rounded-full bg-gold-400 px-3 py-1 text-sm font-semibold text-navy-950'}>
+        <button onClick={follow} className={iFollow ? 'rounded-full border border-navy-700 px-3 py-1 text-sm text-silver-300' : 'rounded-full bg-gold-400 px-3 py-1 text-sm font-semibold text-white'}>
           {iFollow ? 'Following' : 'Follow'}
         </button>
       </header>
@@ -279,7 +279,7 @@ export default function Random() {
         <button onClick={report} disabled={reported} className="underline">{reported ? 'Reported' : 'Report'}</button>
         <button onClick={block} className="underline">Block</button>
       </div>
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+      <div className="leaf-bg min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
         {about && (about.bio || about.district || about.interests.length > 0) && (
           <div className="mx-auto max-w-xs rounded-xl bg-navy-900 p-3 text-center text-xs text-silver-300">
             {about.bio && <p className="break-words">{about.bio}</p>}
@@ -288,7 +288,7 @@ export default function Random() {
         )}
         {lines.map((m) => (
           <div key={m.id} className={`flex ${m.mine ? 'justify-end' : 'justify-start'}`}>
-            <div className={`max-w-[80%] rounded-2xl px-3 py-2 ${m.mine ? 'bg-navy-700' : 'bg-navy-800'}`}>
+            <div className={`max-w-[80%] px-3 py-2 ${m.mine ? 'bubble-mine' : 'bubble-other'}`}>
               {m.image_path
                 ? urls[m.image_path] ? <img src={urls[m.image_path]} alt="Photo" className="max-h-72 rounded-xl" /> : <span className="text-sm text-silver-500">Loading photo...</span>
                 : <p className="whitespace-pre-wrap break-words">{m.body}</p>}

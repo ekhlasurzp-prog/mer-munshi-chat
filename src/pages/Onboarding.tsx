@@ -80,7 +80,7 @@ export default function Onboarding() {
         <input type="file" accept="image/*" className="hidden" onChange={pick} />
       </label>
       <div className="mt-5"><DetailsFields value={details} onChange={setDetails} /></div>
-      <label className="mt-4 block text-left text-sm">Username <span className="opacity-60">(friends find you with this)</span>
+      <label className="mt-4 block text-left text-sm">Username <span className="block text-xs text-[#3566c4]">ইউজারনেম দিলে বন্ধু আপনাকে খুঁজে চ্যাট করতে পারবে।</span>
         <input className="field mt-1" value={name} autoCapitalize="none" autoCorrect="off" maxLength={20}
           onChange={(e) => setName(e.target.value.toLowerCase())} placeholder="e.g. night_owl_42" />
       </label>

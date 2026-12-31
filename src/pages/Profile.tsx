@@ -34,6 +34,7 @@ export default function Profile() {
   const [email, setEmail] = useState('')
   const [details, setDetails] = useState<Details>(EMPTY)
   const [saved, setSaved] = useState(false)
+  const [copied, setCopied] = useState(false)
   const [anns, setAnns] = useState<{ id: string; body: string; created_at: string }[]>([])
 
   useEffect(() => {
@@ -86,6 +87,20 @@ export default function Profile() {
     else setSaved(true)
   }
 
+  async function copyName() {
+    try {
+      await navigator.clipboard.writeText(name)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch { window.prompt('Copy your username', name) }
+  }
+
+  async function shareName() {
+    const text = `Chat with me on Songjog. My username: ${name}`
+    if (!navigator.share) { await copyName(); return }
+    try { await navigator.share({ title: 'Songjog', text }) } catch { /* closed by the user */ }
+  }
+
   async function removePhoto() {
     if (!supabase || !uid || !avatar) return
     setBusy(true)
@@ -117,42 +132,58 @@ export default function Profile() {
   }
 
   return (
-    <div className="mx-auto min-h-full max-w-md px-6 py-6">
-      <a href="#/chat" className="text-gold-200">&larr; Back to chats</a>
-      <div className="mt-6 flex flex-col items-center gap-3">
-        <Avatar path={avatar} name={name || '?'} size={110} />
-        <p className="text-xl">{details.display_name || `@${name}`}</p>
-        {details.display_name && <p className="text-sm text-silver-300">@{name}</p>}
-        {email && <p className="text-xs text-silver-500">{email} (only you can see this)</p>}
-        {f('profile_photo') && (
-          <div className="flex gap-3">
-            <label className="btn-gold cursor-pointer px-4 py-2 text-sm">
-              {avatar ? 'Change photo' : 'Add photo'}
-              <input type="file" accept="image/*" className="hidden" onChange={pick} disabled={busy} />
-            </label>
-            {avatar && <button onClick={removePhoto} disabled={busy} className="btn-ghost px-4 py-2 text-sm">Remove</button>}
-          </div>
-        )}
-        <p className="text-center text-xs text-silver-500">
-          Your photo is visible to other signed-in users. Your username cannot be changed here.
-        </p>
-      </div>
+    <div className="leaf-bg min-h-full">
+    <div className="mx-auto max-w-md space-y-4 px-4 pb-8 pt-3">
+      <header className="flex items-center gap-2">
+        <a href="#/chat" aria-label="Back to chats" className="px-2 text-2xl text-gold-200">&larr;</a>
+        <h1 className="text-xl font-bold tracking-tight">Profile</h1>
+      </header>
+
+      <section className="card relative overflow-hidden !p-0 text-center">
+        <div className="h-24 bg-gradient-to-r from-[#8fb0ee] to-gold-400" />
+        <div className="-mt-14 flex flex-col items-center gap-2 px-4 pb-4">
+          <span className="leaf inline-flex bg-white p-1"><Avatar key={avatar ?? 'none'} path={avatar} name={name || '?'} size={104} /></span>
+          <p className="max-w-full break-words text-2xl font-bold">{details.display_name || name}</p>
+          {email && <p className="max-w-full break-all text-xs text-silver-500">{email} (only you can see this)</p>}
+          {f('profile_photo') && (
+            <div className="mt-1 flex gap-3">
+              <label className="btn-gold cursor-pointer px-4 py-2 text-sm">
+                {avatar ? 'Change photo' : 'Add photo'}
+                <input type="file" accept="image/*" className="hidden" onChange={pick} disabled={busy} />
+              </label>
+              {avatar && <button onClick={removePhoto} disabled={busy} className="btn-ghost px-4 py-2 text-sm">Remove</button>}
+            </div>
+          )}
+          <p className="text-xs text-silver-500">Your photo is visible to other signed-in users.</p>
+        </div>
+      </section>
+
+      <section className="card" aria-label="Your username">
+        <p className="text-xs font-semibold uppercase tracking-wider text-silver-500">Username</p>
+        <p className="mt-1 select-all break-all text-2xl font-bold text-gold-200">@{name}</p>
+        <p className="mt-2 text-sm">ইউজারনেম দিলে বন্ধু আপনাকে খুঁজে চ্যাট করতে পারবে।</p>
+        <p className="mt-1 text-xs text-silver-500">Give your username to a friend. They search it in Chats and can message you.</p>
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <button onClick={copyName} disabled={!name} className="btn-ghost px-3 py-2 text-sm">{copied ? 'Copied' : 'Copy'}</button>
+          <button onClick={shareName} disabled={!name} className="btn-gold px-3 py-2 text-sm">Share</button>
+        </div>
+      </section>
       {msg && <Notice message={msg} onClose={() => setMsg('')} />}
 
-      <div className="mt-8">
-        <h2 className="mb-3 text-lg text-gold-200">About you</h2>
+      <section className="card">
+        <h2 className="mb-3 text-lg font-semibold">About you</h2>
         <DetailsFields value={details} onChange={(d) => { setDetails(d); setSaved(false) }} />
         <button onClick={saveMine} disabled={busy} className="btn-gold mt-4 w-full">{saved ? 'Saved' : 'Save'}</button>
-      </div>
+      </section>
 
       {f('online') && (
-      <div className="mt-8 space-y-2 text-sm">
-        <h2 className="text-lg text-gold-200">Privacy</h2>
-        <label className="flex items-center gap-3 rounded-xl bg-navy-900 p-3">
+      <div className="card space-y-2 text-sm">
+        <h2 className="text-lg font-semibold">Privacy</h2>
+        <label className="flex items-center gap-3 rounded-2xl bg-navy-950 p-3">
           <input type="checkbox" checked={pres.showOnline} onChange={(e) => setPresencePrefs({ showOnline: e.target.checked })} />
           Show when I am online
         </label>
-        <label className="flex items-center gap-3 rounded-xl bg-navy-900 p-3">
+        <label className="flex items-center gap-3 rounded-2xl bg-navy-950 p-3">
           <input type="checkbox" checked={pres.showLast} onChange={(e) => setPresencePrefs({ showLast: e.target.checked })} />
           Show my last seen
         </label>
@@ -161,11 +192,11 @@ export default function Profile() {
       )}
 
       {anns.length > 0 && (
-        <div className="mt-8">
-          <h2 className="text-lg text-gold-200">Updates</h2>
+        <div className="card">
+          <h2 className="text-lg font-semibold">Updates</h2>
           <ul className="mt-2 space-y-2 text-sm">
             {anns.map((a) => (
-              <li key={a.id} className="rounded-xl bg-navy-900 p-3">
+              <li key={a.id} className="rounded-2xl bg-navy-950 p-3">
                 <p className="text-xs text-silver-500">{new Date(a.created_at).toLocaleDateString()}</p>
                 <p className="mt-1 whitespace-pre-wrap break-words">{a.body}</p>
               </li>
@@ -174,7 +205,7 @@ export default function Profile() {
         </div>
       )}
 
-      <div className="mt-8 space-y-3 text-sm">
+      <div className="card space-y-3 text-sm">
         <p className="text-silver-300">
           Tip: inside a chat, open the menu and choose "Rename this person" to give someone a name only you can see.
           Double-tap a message for a quick heart.
@@ -183,10 +214,11 @@ export default function Profile() {
         <a href="#/privacy" className="block text-center text-silver-300 underline">Privacy policy</a>
         <a href="#/terms" className="block text-center text-silver-300 underline">Terms of service</a>
         <button onClick={signOut} className="btn-ghost w-full">Sign out</button>
-        <button onClick={deleteAccount} disabled={busy} className="w-full rounded-full border border-red-400/60 px-6 py-3 font-semibold text-red-300">
+        <button onClick={deleteAccount} disabled={busy} className="w-full rounded-2xl border border-red-400/60 px-6 py-3 font-semibold text-red-300">
           Delete my account
         </button>
       </div>
+    </div>
     </div>
   )
 }

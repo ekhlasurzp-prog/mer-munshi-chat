@@ -98,7 +98,7 @@ const UserIcon = () => (<svg {...svgp}><circle cx="12" cy="8" r="4" /><path d="M
 const NewChatIcon = () => (<svg {...svgp}><path fillRule="evenodd" d="M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm9 3h-2v3H8v2h3v3h2v-3h3V9h-3z" /></svg>)
 const SparkIcon = () => (
   <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden>
-    <defs><linearGradient id="sparkg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#FFE08A" /><stop offset="1" stopColor="#1E90FF" /></linearGradient></defs>
+    <defs><linearGradient id="sparkg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#8FB0EE" /><stop offset="1" stopColor="#2F6BDC" /></linearGradient></defs>
     <path fill="url(#sparkg)" d="M12 2l2.2 6.3L21 10.5l-6.8 2.2L12 20l-2.2-7.3L3 10.5l6.8-2.2z" />
     <path fill="url(#sparkg)" d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" />
   </svg>
@@ -881,7 +881,7 @@ export default function ChatShell() {
           { key: 'me', label: 'Profile', icon: <UserIcon />, badge: 0, active: false, on: () => { window.location.hash = '/profile' } },
         ].filter((t) => (t.key !== 'contacts' || f('contacts')) && (t.key !== 'updates' || f('updates'))).map((t) => (
           <button key={t.key} onClick={t.on} className="flex flex-1 flex-col items-center gap-1 text-xs">
-            <span className={`relative grid h-8 w-14 place-items-center rounded-full ${t.active ? 'bg-navy-700 text-gold-200' : 'text-silver-300'}`}>
+            <span className={`relative grid h-8 w-14 place-items-center rounded-full ${t.active ? 'bg-navy-800 text-gold-200' : 'text-silver-500'}`}>
               {t.icon}
               {t.badge > 0 && (
                 <span className="absolute -right-1 -top-1 min-w-[18px] rounded-full bg-emerald-500 px-1 text-center text-[10px] font-bold text-white">
@@ -889,7 +889,7 @@ export default function ChatShell() {
                 </span>
               )}
             </span>
-            <span className={t.active ? 'font-semibold text-silver-100' : 'text-silver-300'}>{t.label}</span>
+            <span className={t.active ? 'font-semibold text-gold-200' : 'text-silver-500'}>{t.label}</span>
           </button>
         ))}
       </nav>
@@ -905,7 +905,7 @@ export default function ChatShell() {
         <aside className={`${active ? 'hidden' : 'relative flex'} w-full flex-col border-r border-navy-700 bg-navy-900 md:flex md:w-80`}>
           <header className="relative flex items-center gap-3 border-b border-navy-700 p-3">
             <Logo size={40} />
-            <h1 className="min-w-0 flex-1 truncate font-display text-lg text-gold-200">{brand.name}</h1>
+            <h1 className="min-w-0 flex-1 truncate text-xl font-bold tracking-tight text-gold-200">{brand.name}</h1>
             <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-600/20 px-3 py-1 text-xs text-emerald-300">
               <span className="h-2 w-2 rounded-full bg-emerald-400" />{Object.keys(pres.online).length} active
             </span>
@@ -926,28 +926,32 @@ export default function ChatShell() {
             )}
           </header>
           {tab === 'chats' ? (
-            <div className="border-b border-navy-700 p-3">
-              <input ref={searchRef} className="field" value={q} onChange={(e) => setQ(e.target.value)}
-                placeholder="Find a username" autoCapitalize="none" autoCorrect="off" />
+            <div className="px-3 py-2">
+              <input ref={searchRef} className="field !rounded-full !bg-navy-800" value={q} onChange={(e) => setQ(e.target.value)}
+                placeholder="Find a friend by username" autoCapitalize="none" autoCorrect="off" />
             </div>
           ) : (
             <p className="border-b border-navy-700 px-4 py-3 text-lg text-gold-200">Contacts</p>
           )}
-          <ul className="flex-1 overflow-y-auto">
+          <ul className="flex-1 space-y-0.5 overflow-y-auto px-2 py-1">
             {tab === 'chats' && q.trim().length >= 2 && found.length === 0 && (
               <li className="p-4 text-sm text-silver-500">No users found.</li>
             )}
             {tab === 'chats' && found.map((u) => (
               <li key={u.id}>
                 <button onClick={() => startChat(u.id)}
-                  className="flex w-full items-center gap-3 border-b border-navy-800 p-3 text-left active:bg-navy-800">
+                  className="flex w-full items-center gap-3 rounded-2xl p-3 text-left active:bg-navy-800">
                   <Avatar path={u.avatar_path} name={u.username} />
                   <span className="flex-1">{names[u.id] ?? `@${u.username}`}<span className="block text-xs text-silver-500">@{u.username} &middot; Start chat</span></span>
                 </button>
               </li>
             ))}
             {tab === 'chats' && !q && convs.length === 0 && (
-              <li className="p-4 text-sm text-silver-300">No chats yet. Search for a username above to start one.</li>
+              <li className="card mx-1 mt-3 text-center text-sm">
+                <p className="font-semibold">No chats yet</p>
+                <p className="mt-1 text-silver-300">Search a friend's username above to start chatting. Give your own username to friends so they can chat with you.</p>
+                <a href="#/profile" className="btn-gold mt-3 px-4 py-2 text-sm">See my username</a>
+              </li>
             )}
             {tab === 'chats' && !q && entries.map((e) => {
               if (e.kind === 'gemini') {
@@ -955,7 +959,7 @@ export default function ChatShell() {
                 return (
                   <li key="gemini">
                     <button onClick={() => openPane(GEMINI)}
-                      className="flex w-full items-center gap-3 border-b border-navy-800 p-3 text-left active:bg-navy-800">
+                      className="flex w-full items-center gap-3 rounded-2xl p-3 text-left active:bg-navy-800">
                       <img src="/icons/gcm-ai.png" alt="" className="h-11 w-11 shrink-0 rounded-full object-cover" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">GCM AI</span>
@@ -969,7 +973,7 @@ export default function ChatShell() {
                 return (
                   <li key="official">
                     <button onClick={() => openPane(OFFICIAL)}
-                      className="flex w-full items-center gap-3 border-b border-navy-800 p-3 text-left active:bg-navy-800">
+                      className="flex w-full items-center gap-3 rounded-2xl p-3 text-left active:bg-navy-800">
                       <Logo size={44} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2 font-medium">
@@ -978,7 +982,7 @@ export default function ChatShell() {
                         </span>
                         <span className="block truncate text-sm text-silver-300">{official[official.length - 1].body}</span>
                       </span>
-                      {officialUnread > 0 && <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-xs">{officialUnread}</span>}
+                      {officialUnread > 0 && <span className="rounded-full bg-gold-400 px-2 py-0.5 text-xs font-semibold text-white">{officialUnread}</span>}
                     </button>
                   </li>
                 )
@@ -988,7 +992,7 @@ export default function ChatShell() {
               return (
                 <li key={c.id}>
                   <button onClick={() => openPane(c.id)}
-                    className="flex w-full items-center gap-3 border-b border-navy-800 p-3 text-left active:bg-navy-800">
+                    className="flex w-full items-center gap-3 rounded-2xl p-3 text-left active:bg-navy-800">
                     <Avatar path={c.avatar} name={nameOf(c)} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-2 font-medium">
@@ -997,7 +1001,7 @@ export default function ChatShell() {
                       </span>
                       <span className="block truncate text-sm text-silver-300">{lastOf(c.id)}</span>
                     </span>
-                    {n > 0 && <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-xs">{n}</span>}
+                    {n > 0 && <span className="rounded-full bg-gold-400 px-2 py-0.5 text-xs font-semibold text-white">{n}</span>}
                   </button>
                 </li>
               )
@@ -1008,9 +1012,9 @@ export default function ChatShell() {
               </li>
             )}
             {tab === 'contacts' && contacts.map((c) => (
-              <li key={c.id} className="flex items-center border-b border-navy-800">
+              <li key={c.id} className="flex items-center">
                 <button onClick={() => startChat(c.id)}
-                  className="flex min-w-0 flex-1 items-center gap-3 p-3 text-left active:bg-navy-800">
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-3 text-left active:bg-navy-800">
                   <Avatar path={c.avatar} name={nicks[c.id] || names[c.id] || c.username} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2 font-medium">
@@ -1028,17 +1032,17 @@ export default function ChatShell() {
 
           <div className="pointer-events-none absolute bottom-28 right-4 z-10 flex flex-col items-end gap-3">
             <a href="#/random" aria-label="Random chat" title="Random chat"
-              className="pointer-events-auto grid h-12 w-12 place-items-center rounded-2xl bg-gold-400 text-2xl shadow-lg active:scale-95">&#127922;</a>
+              className="leaf pointer-events-auto grid h-12 w-12 place-items-center border border-navy-700 bg-navy-900 text-2xl shadow-lg active:scale-95">&#127922;</a>
             {f('ai') && (
               <button onClick={() => openPane(GEMINI)} aria-label="GCM AI chat" title="GCM AI"
-                className="pointer-events-auto grid h-12 w-12 place-items-center overflow-hidden rounded-2xl bg-white shadow-lg ring-1 ring-navy-700 active:scale-95">
+                className="leaf pointer-events-auto grid h-12 w-12 place-items-center overflow-hidden bg-white shadow-lg ring-1 ring-navy-700 active:scale-95">
                 <img src="/icons/gcm-ai.png" alt="" className="h-10 w-10 rounded-full object-cover" />
               </button>
             )}
             <button
               onClick={() => { setTab('chats'); setQ(''); window.setTimeout(() => searchRef.current?.focus(), 60) }}
               aria-label="New chat" title="New chat"
-              className="pointer-events-auto grid h-14 w-14 place-items-center rounded-2xl bg-white text-navy-950 shadow-lg active:scale-95">
+              className="leaf pointer-events-auto grid h-14 w-14 place-items-center bg-gradient-to-br from-gold-400 to-gold-600 text-white shadow-gold active:scale-95">
               <NewChatIcon />
             </button>
           </div>
@@ -1059,10 +1063,10 @@ export default function ChatShell() {
                   <span className="text-gold-400" aria-label="Official account">{'\u2605'}</span>
                 </span>
               </header>
-              <div className="flex-1 space-y-2 overflow-y-auto p-4">
+              <div className="leaf-bg flex-1 space-y-2 overflow-y-auto p-4">
                 {official.map((i) => (
                   <div key={i.id} className="flex flex-col items-start">
-                    <div className="max-w-[85%] rounded-2xl rounded-bl-sm bg-silver-100 px-4 py-2 text-navy-950">
+                    <div className="bubble-other max-w-[85%] px-4 py-2">
                       <p className="whitespace-pre-wrap break-words">{i.body}</p>
                       <p className="mt-1 text-right text-[10px] opacity-70">{fmtDate(i.created_at)}</p>
                     </div>
@@ -1099,7 +1103,7 @@ export default function ChatShell() {
                 )}
               </header>
               {notice && <p className="bg-navy-900 px-3 py-1 text-center text-[11px] text-silver-500">{notice}</p>}
-              <div className="flex-1 space-y-2 overflow-y-auto p-4" onClick={() => setMenu(false)}>
+              <div className="leaf-bg flex-1 space-y-2 overflow-y-auto p-4" onClick={() => setMenu(false)}>
                 {serverThread.length >= 30 && active && !oldDone[active] && (
                   <button onClick={loadOlder} disabled={loadingOld} className="mx-auto block text-xs text-gold-200 underline">
                     {loadingOld ? 'Loading...' : 'Load older messages'}
@@ -1116,7 +1120,7 @@ export default function ChatShell() {
                     <div key={m.id} className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
                       <div onClick={() => !m.deleted_at && !m._pending && setSel(sel === m.id ? null : m.id)}
                         onDoubleClick={() => f('reactions') && react(m, HEART)}
-                        className={`max-w-[80%] touch-manipulation rounded-2xl px-4 py-2 ${mine ? 'rounded-br-sm bg-bubble text-white' : 'rounded-bl-sm bg-silver-100 text-navy-950'}`}>
+                        className={`max-w-[80%] touch-manipulation px-4 py-2 ${mine ? 'bubble-mine' : 'bubble-other'}`}>
                         {m.deleted_at ? (
                           <p className="italic opacity-70">Message deleted</p>
                         ) : (
@@ -1197,7 +1201,7 @@ export default function ChatShell() {
               )}
             </>
           ) : (
-            <div className="m-auto hidden text-center text-silver-300 md:block">
+            <div className="leaf-bg hidden h-full flex-col items-center justify-center text-center text-silver-300 md:flex">
               <Logo size={120} />
               <p className="mt-4">Select a chat or search for a username.</p>
             </div>
