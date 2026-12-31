@@ -3,19 +3,23 @@ export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
+      // Light theme taken from the two blue leaves of the Songjog logo.
+      // Names are kept from the old theme: navy = backgrounds, gold = brand blue, silver = text.
       colors: {
-        navy: { 950: '#050B1E', 900: '#08153A', 800: '#0B1F4A', 700: '#142C63' },
-        gold: { 200: '#FFE08A', 400: '#F5B800', 600: '#C98F00' },
-        bubble: '#1E90FF',
-        emerald: { 500: '#14A02C', 600: '#0E7A1F' },
-        silver: { 100: '#E8ECF4', 300: '#AEB8CC', 500: '#6F7C96' },
+        navy: { 950: '#F4F7FF', 900: '#FFFFFF', 800: '#EAF1FF', 700: '#D6E2FA' },
+        gold: { 200: '#2A5FC7', 400: '#3F7BE0', 600: '#2557B8' },
+        bubble: '#3F7BE0',
+        emerald: { 300: '#0F7A3A', 400: '#16A34A', 500: '#16A34A', 600: '#15803D' },
+        red: { 300: '#C62F3A', 400: '#D9434E', 500: '#E5484D' },
+        silver: { 100: '#17264A', 300: '#4A5878', 500: '#6F7C9C' },
       },
       fontFamily: {
-        display: ['"Playfair Display"', 'Georgia', 'serif'],
+        display: ['Inter', 'system-ui', 'sans-serif'],
         sans: ['Inter', 'system-ui', 'sans-serif'],
       },
       boxShadow: {
-        gold: '0 0 0 2px #F5B800, 0 0 40px 6px rgba(245,184,0,.35), 0 0 90px 20px rgba(30,144,255,.25)',
+        gold: '0 18px 60px rgba(63,123,224,.28)',
+        soft: '0 6px 24px rgba(48,92,180,.10)',
       },
     },
   },
