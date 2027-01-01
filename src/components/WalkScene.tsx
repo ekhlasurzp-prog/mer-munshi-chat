@@ -1,154 +1,261 @@
 import { useEffect, useRef } from 'react'
 
-// Random chat: an illustrated young man walks up to people and asks to talk. People say no
-// until the server finds a partner; then the next person says yes and they hug.
-type Props = { searching: boolean; found: boolean; onMet: () => void }
+// Random chat: a man or woman (the same as the user) walks down a street and asks people to talk.
+// People say no until the server finds a partner. Then the next one says yes:
+// man with woman greet with folded hands, two of the same kind hug.
+type G2 = 'm' | 'f'
+type Props = { searching: boolean; found: boolean; me: G2; want: G2 | 'any'; peer: G2 | null; onMet: () => void }
 
-type Look = { skin: string; hair: string; top: string; pants: string; long?: boolean; hero?: boolean }
-const HERO: Look = { skin: '#b97b58', hair: '#17120f', top: '#1d2540', pants: '#171d33', hero: true }
-const PEOPLE: Look[] = [
-  { skin: '#d59a73', hair: '#2a1a12', top: '#e2725b', pants: '#3d4a6b', long: true },
-  { skin: '#a96f4e', hair: '#111111', top: '#3f9d7c', pants: '#4b4b55' },
-  { skin: '#c98d66', hair: '#3b2417', top: '#8a63c9', pants: '#2f3550', long: true },
-  { skin: '#bd8462', hair: '#5d5d66', top: '#d9a23b', pants: '#54433a' },
-  { skin: '#cf956f', hair: '#1b1210', top: '#4a82de', pants: '#333a4d' },
+type Look = {
+  g: G2; skin: string; hair: string; top: string; pants: string
+  head?: 'short' | 'long' | 'hijab' | 'cap' | 'bun'; beard?: boolean; suit?: boolean; orna?: string
+}
+const HERO: Record<G2, Look> = {
+  m: { g: 'm', skin: '#b97b58', hair: '#16100e', top: '#1e2744', pants: '#1a2038', head: 'short', beard: true, suit: true },
+  f: { g: 'f', skin: '#c98f6c', hair: '#1b120f', top: '#2f6f8f', pants: '#24384f', head: 'long', orna: '#f2c14e' },
+}
+const MEN: Look[] = [
+  { g: 'm', skin: '#a86d4c', hair: '#14100f', top: '#3c8f73', pants: '#3f4350', head: 'short' },
+  { g: 'm', skin: '#c48a66', hair: '#2b1b12', top: '#eef1f6', pants: '#d8dde8', head: 'cap', beard: true },
+  { g: 'm', skin: '#b57c5a', hair: '#56545a', top: '#b9822f', pants: '#4b3d36', head: 'short', beard: true },
+  { g: 'm', skin: '#cf9a74', hair: '#1a1312', top: '#4c7fd8', pants: '#2c3348', head: 'short' },
 ]
-const NO = ['না, ধন্যবাদ', 'এখন ব্যস্ত', 'পরে কথা হবে', 'দুঃখিত, না']
-const W = 360, H = 250, GROUND = 228, HERO_X = 118, MEET = 74
+const WOMEN: Look[] = [
+  { g: 'f', skin: '#d29872', hair: '#2a1a12', top: '#d9645a', pants: '#3b4668', head: 'long', orna: '#f4e1c1' },
+  { g: 'f', skin: '#bd8361', hair: '#17100e', top: '#6d55a8', pants: '#2f2a4a', head: 'hijab', orna: '#c9b8ea' },
+  { g: 'f', skin: '#c98f6b', hair: '#20130e', top: '#2f8c86', pants: '#2b4250', head: 'bun', orna: '#f0b7a4' },
+  { g: 'f', skin: '#d8a27c', hair: '#181010', top: '#8d3f63', pants: '#40293a', head: 'hijab', orna: '#efc6d6' },
+]
+const ASK = ['আসসালামু আলাইকুম, একটু কথা বলবেন?', 'হ্যালো! কথা বলার সময় হবে?', 'কেমন আছেন? একটু গল্প করবেন?', 'নতুন বন্ধু খুঁজছি, কথা বলবেন?', 'আপনার দিনটা কেমন গেল?', 'পাঁচ মিনিট গল্প করা যাবে?']
+const NO = ['দুঃখিত, এখন ব্যস্ত', 'আজ না, ভালো থাকবেন', 'একটু তাড়া আছে', 'মাফ করবেন, এখন পারছি না', 'অন্য একদিন, কেমন?', 'পরে কথা হবে']
+const BYE = ['ঠিক আছে, ভালো থাকবেন', 'আচ্ছা, ধন্যবাদ', 'কোনো সমস্যা নেই', 'আপনার দিন ভালো কাটুক']
+const YES = ['হ্যাঁ, অবশ্যই!', 'ওয়ালাইকুম আসসালাম, বলুন', 'চলুন, গল্প করি!', 'জি, খুব ভালো লাগবে']
+const GLAD = ['আলাপ করে ভালো লাগবে!', 'ধন্যবাদ! চলুন শুরু করি', 'অনেক খুশি হলাম!']
+
+const W = 360, H = 270, GROUND = 242, HERO_X = 122, MEET = 66
+const THIGH = 31.6, SHIN = 31.2, UPPER = 23, FORE = 22, STRIDE = 42, STANCE = 0.6
 
 type G = CanvasRenderingContext2D
-type Pose = { x: number; dir: 1 | -1; look: Look; phase: number; walk: number; hug: number; shake: number; wave: number }
+type V = [number, number]
+type Pose = {
+  x: number; dir: 1 | -1; look: Look; t: number; phase: number; walk: number
+  hug: number; bow: number; shake: number; nod: number; wave: number; talk: boolean
+}
 
-const limb = (g: G, pts: number[][], w: number, color: string) => {
+const mix = (a: V, b: V, k: number): V => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]
+const smooth = (k: number) => { const x = Math.max(0, Math.min(1, k)); return x * x * (3 - 2 * x) }
+const shade = (hex: string, k: number) => {
+  const n = parseInt(hex.slice(1), 16)
+  const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k))
+  return `rgb(${c.join(',')})`
+}
+// Two bones from a to target; "bend" says which way the joint points
+function joint(a: V, target: V, l1: number, l2: number, bend: 1 | -1): [V, V] {
+  const dx = target[0] - a[0], dy = target[1] - a[1]
+  const d = Math.max(Math.abs(l1 - l2) + 0.1, Math.min(l1 + l2 - 0.1, Math.hypot(dx, dy)))
+  const base = Math.atan2(dy, dx)
+  const off = Math.acos((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)) * bend
+  const k: V = [a[0] + Math.cos(base + off) * l1, a[1] + Math.sin(base + off) * l1]
+  return [k, [a[0] + Math.cos(base) * d, a[1] + Math.sin(base) * d]]
+}
+const path = (g: G, fill: string | CanvasGradient, draw: () => void) => { g.fillStyle = fill; g.beginPath(); draw(); g.fill() }
+const oval = (g: G, x: number, y: number, rx: number, ry: number, fill: string, rot = 0) =>
+  path(g, fill, () => g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2))
+// A rounded, tapering piece of an arm or leg
+function bone(g: G, a: V, b: V, r1: number, r2: number, color: string) {
+  const ang = Math.atan2(b[1] - a[1], b[0] - a[0])
+  path(g, color, () => {
+    g.arc(a[0], a[1], r1, ang + Math.PI / 2, ang - Math.PI / 2)
+    g.arc(b[0], b[1], r2, ang - Math.PI / 2, ang + Math.PI / 2)
+    g.closePath()
+  })
+}
+const line = (g: G, pts: V[], w: number, color: string) => {
   g.strokeStyle = color; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'
   g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke()
 }
-const oval = (g: G, x: number, y: number, rx: number, ry: number, color: string) => {
-  g.fillStyle = color; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fill()
+
+// Where a foot is during one step: on the ground moving back, then swinging forward
+function foot(phase: number): V {
+  const p = ((phase % 1) + 1) % 1
+  if (p < STANCE) return [STRIDE / 2 - STRIDE * (p / STANCE), 0]
+  const u = (p - STANCE) / (1 - STANCE)
+  return [-STRIDE / 2 + STRIDE * smooth(u), -Math.sin(Math.PI * u) * 10]
 }
-const shape = (g: G, color: string, draw: () => void) => { g.fillStyle = color; g.beginPath(); draw(); g.fill() }
-// Angle 0 points down, positive angles point forward
-const end = (x: number, y: number, len: number, a: number): number[] => [x + Math.sin(a) * len, y + Math.cos(a) * len]
 
 function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
-  const { look, phase, walk, hug } = p
-  const bob = walk * Math.abs(Math.cos(phase)) * 2.5
-  const lean = hug * 5
-  const hipY = GROUND - 66 - bob
-  const sh = [lean, hipY - 42]
+  const { look, walk, hug, bow } = p
+  const woman = look.g === 'f'
+  const breathe = Math.sin(p.t * 2.2) * 0.5 * (1 - walk)
+  const bob = walk * (Math.cos(p.phase * Math.PI * 4) * -1.4 - 3.6) // knees bend a little when walking
+  const hip: V = [-bow * 3, GROUND - 66 - bob]
+  const lean = 1.5 + walk * 3 + hug * 7 + bow * 9
+  const sh: V = [hip[0] + lean, hip[1] - 41 + bow * 4 + breathe]
   g.save(); g.translate(p.x, 0); g.scale(p.dir, 1)
 
-  const leg = (offset: number, shade: boolean) => {
-    const a = Math.sin(phase + offset) * 0.48 * walk
-    const bend = Math.max(0, Math.cos(phase + offset)) * 0.85 * walk
-    const knee = end(0, hipY, 32, a)
-    const foot = end(knee[0], knee[1], 31, a - bend)
-    limb(g, [[0, hipY], knee, foot], 11, shade ? '#0f1424' : look.pants)
-    limb(g, [[foot[0] - 1, foot[1] + 1], [foot[0] + 9, foot[1] + 1]], 7, '#111114')
+  const leg = (offset: number, far: boolean) => {
+    const [fx, fy] = foot(p.phase + offset)
+    const target: V = [hip[0] * (1 - walk) + (fx * walk) + (far ? -3 : 3) * (1 - walk), GROUND - 4 + fy * walk]
+    const [knee, end] = joint(hip, target, THIGH, SHIN, -1)
+    const cloth = far ? shade(look.pants, -0.28) : look.pants
+    bone(g, hip, knee, 7.2, 5, cloth)
+    bone(g, knee, end, 5, 3.4, cloth)
+    const toe = fy < -1 ? 0.35 : 0
+    g.save(); g.translate(end[0], end[1]); g.rotate(toe * walk)
+    path(g, woman ? '#6b3f34' : '#14151a', () => { g.moveTo(-4, -2); g.quadraticCurveTo(3, -4, 10, 0); g.quadraticCurveTo(13, 4, 9, 5); g.lineTo(-4, 5); g.closePath() })
+    g.restore()
   }
   const arm = (offset: number, front: boolean) => {
-    let a = -Math.sin(phase + offset) * 0.5 * walk + 0.05
-    let fore = a + 0.25 + walk * 0.15
-    a += (1.35 - a) * hug; fore += ((front ? 2.0 : 1.75) - fore) * hug
-    if (front && p.wave) { a += (0.9 - a) * p.wave; fore += (2.5 - fore) * p.wave }
-    const from = [sh[0] + (front ? 1 : -2), sh[1] + 7]
-    const elbow = end(from[0], from[1], 22, a)
-    const hand = end(elbow[0], elbow[1], 21, fore)
-    limb(g, [from, elbow, hand], 9, look.top)
-    if (look.hero) limb(g, [end(elbow[0], elbow[1], 17, fore), end(elbow[0], elbow[1], 19, fore)], 8, '#f3f5fa')
-    oval(g, hand[0], hand[1], 4.2, 4.2, look.skin)
+    const s: V = [sh[0] + (front ? 1 : -2), sh[1] + 6]
+    const swing = Math.sin((p.phase + offset) * Math.PI * 2) * walk
+    let hand: V = [s[0] + swing * 15 + 2, s[1] + 41 - Math.abs(swing) * 5]
+    if (front && p.wave) hand = mix(hand, [s[0] + 28, s[1] + 8 + Math.sin(p.t * 7) * 2.5], p.wave)
+    // palms together in front of the chest
+    hand = mix(hand, [sh[0] + 16, sh[1] + 13], bow)
+    // arms around the other person
+    hand = mix(hand, [s[0] + 39, s[1] + (front ? 17 : 4)], hug)
+    const [elbow, end] = joint(s, hand, UPPER, FORE, 1)
+    const cloth = front ? look.top : shade(look.top, -0.25)
+    bone(g, s, elbow, 5.6, 4.2, cloth)
+    bone(g, elbow, end, 4.2, 3, look.suit ? cloth : woman ? cloth : look.skin)
+    if (look.suit) bone(g, mix(elbow, end, 0.82), mix(elbow, end, 0.92), 3.2, 3.2, '#f4f6fb')
+    const a = Math.atan2(end[1] - elbow[1], end[0] - elbow[0])
+    if (bow > 0.6) oval(g, end[0] + 1, end[1] - 3, 2.6, 5.6, look.skin, 0.25)
+    else oval(g, end[0] + Math.cos(a) * 3, end[1] + Math.sin(a) * 3, 4.6, 3.1, look.skin, a)
   }
 
-  if (layer === 'back') { leg(Math.PI, true); arm(Math.PI, false) }
-  if (layer === 'front') arm(0, true)
+  if (layer === 'back') { leg(0.5, true); arm(0, false) }
+  if (layer === 'front') arm(0.5, true)
   if (layer === 'body') {
     leg(0, false)
-    // Jacket or shirt
-    shape(g, look.top, () => {
-      g.moveTo(-10, hipY + 5); g.quadraticCurveTo(-14, sh[1] + 16, sh[0] - 9, sh[1] + 1)
-      g.quadraticCurveTo(sh[0], sh[1] - 6, sh[0] + 9, sh[1] + 1); g.quadraticCurveTo(15, sh[1] + 18, 10, hipY + 5)
+    const cloth = g.createLinearGradient(sh[0] - 14, 0, sh[0] + 16, 0)
+    cloth.addColorStop(0, shade(look.top, -0.2)); cloth.addColorStop(0.55, look.top); cloth.addColorStop(1, shade(look.top, 0.12))
+    const hem = woman ? hip[1] + 27 : look.suit ? hip[1] + 9 : look.head === 'cap' ? hip[1] + 26 : hip[1] + 6
+    const flare = woman ? 6 : 1
+    path(g, cloth, () => {
+      g.moveTo(hip[0] - 9 - flare + swingHem(p), hem)
+      g.quadraticCurveTo(hip[0] - 7, hip[1] - 14, sh[0] - 10, sh[1] + 5)
+      g.quadraticCurveTo(sh[0] - 6, sh[1] - 4, sh[0] + 2, sh[1] - 4)
+      g.quadraticCurveTo(sh[0] + 11, sh[1] - 1, sh[0] + (woman ? 12 : 11), sh[1] + 16)
+      g.quadraticCurveTo(hip[0] + 7, hip[1] - 12, hip[0] + 9 + flare + swingHem(p), hem)
+      g.closePath()
     })
-    if (look.hero) {
-      shape(g, '#f7f8fc', () => { g.moveTo(sh[0] + 1, sh[1] - 3); g.lineTo(sh[0] + 11, sh[1] + 3); g.lineTo(7, sh[1] + 27) })
-      shape(g, '#aab2c2', () => {
-        g.moveTo(sh[0] + 5, sh[1] - 1); g.lineTo(sh[0] + 9, sh[1] + 2); g.lineTo(10, sh[1] + 20); g.lineTo(7, sh[1] + 25); g.lineTo(6, sh[1] + 18)
+    if (look.suit) {
+      path(g, '#f7f8fc', () => { g.moveTo(sh[0] + 3, sh[1] - 3); g.lineTo(sh[0] + 10, sh[1] + 3); g.lineTo(sh[0] + 6, sh[1] + 22); g.closePath() })
+      path(g, '#aab3c6', () => { g.moveTo(sh[0] + 6, sh[1]); g.lineTo(sh[0] + 9, sh[1] + 2); g.lineTo(sh[0] + 8, sh[1] + 17); g.lineTo(sh[0] + 6, sh[1] + 21); g.closePath() })
+      line(g, [[sh[0] + 2, sh[1] - 3], [sh[0] + 6, sh[1] + 23], [hip[0] + 7, hem]], 1, shade(look.top, 0.25))
+      oval(g, hip[0] + 7, hip[1] - 6, 1.3, 1.3, shade(look.top, 0.4))
+    }
+    // head
+    const hx = sh[0] + 3 + p.shake * 2.6 + bow * 3 + hug * 2
+    const hy = sh[1] - 17 + bow * 6 + Math.abs(p.nod) * 3
+    const turn = p.shake * 2.2
+    const cloth2 = look.orna ?? look.top
+    if (look.head === 'hijab') path(g, cloth2, () => {
+      g.moveTo(hx + 3, hy - 15); g.bezierCurveTo(hx - 19, hy - 17, hx - 13, hy + 5, sh[0] - 11, sh[1] + 15)
+      g.quadraticCurveTo(sh[0] + 2, sh[1] + 20, sh[0] + 9, sh[1] + 6); g.quadraticCurveTo(hx + 14, hy + 4, hx + 3, hy - 15)
+    })
+    if (look.head === 'long') path(g, look.hair, () => {
+      g.moveTo(hx, hy - 13); g.bezierCurveTo(hx - 17, hy - 12, hx - 9, hy + 12, hx - 15 - swingHem(p), hy + 29)
+      g.quadraticCurveTo(hx - 6, hy + 32, hx - 2, hy + 24); g.lineTo(hx + 2, hy)
+    })
+    if (look.head === 'bun') oval(g, hx - 11, hy + 3, 7, 7, look.hair)
+    bone(g, [sh[0] + 2, sh[1] - 1], [hx - 0.5, hy + 6], 4.4, 4, shade(look.skin, -0.1))
+    const skin = g.createRadialGradient(hx + 4, hy - 3, 2, hx, hy, 15)
+    skin.addColorStop(0, shade(look.skin, 0.14)); skin.addColorStop(1, shade(look.skin, -0.08))
+    // side of the face: forehead, nose, lips, chin and jaw
+    path(g, skin, () => {
+      g.moveTo(hx - 9, hy - 2); g.bezierCurveTo(hx - 10, hy - 15, hx + 9, hy - 15, hx + 9 + turn, hy - 4)
+      g.lineTo(hx + 12.5 + turn, hy + 2); g.quadraticCurveTo(hx + 13 + turn, hy + 4, hx + 9.5 + turn, hy + 4.2)
+      g.quadraticCurveTo(hx + 10.5 + turn, hy + 9, hx + 7, hy + 11.5); g.quadraticCurveTo(hx + 1, hy + 13, hx - 4, hy + 7)
+      g.quadraticCurveTo(hx - 9, hy + 4, hx - 9, hy - 2)
+    })
+    oval(g, hx - 3.6, hy + 0.5, 2.1, 3.1, shade(look.skin, -0.18))
+    const closed = hug > 0.7 || bow > 0.75 || (p.t + p.x * 0.013) % 3.4 < 0.13
+    const ex = hx + 5 + turn
+    if (closed) line(g, [[ex - 1.8, hy - 2], [ex, hy - 1], [ex + 1.8, hy - 2]], 1, '#2a1a14')
+    else { oval(g, ex, hy - 2, 1.9, 1.4, '#fff'); oval(g, ex + 0.6, hy - 2, 1, 1.15, '#2a1a14') }
+    line(g, [[ex - 2.6, hy - 5], [ex + 0.5, hy - 6], [ex + 2.6, hy - 5.2]], woman ? 0.9 : 1.5, look.hair)
+    const open = p.talk ? Math.abs(Math.sin(p.t * 13)) * 1.8 : 0
+    if (open > 0.4) oval(g, hx + 7.5 + turn, hy + 7.4, 2, open, '#6d2f2a')
+    else line(g, [[hx + 5.5 + turn, hy + 7], [hx + 8 + turn, hy + 7.8], [hx + 10 + turn, hy + 6.8]], woman ? 1.5 : 1, woman ? '#b0505a' : '#8a4a40')
+    if (woman) oval(g, hx + 3, hy + 3.5, 2.4, 1.5, 'rgba(225,110,110,.28)')
+    if (look.beard) {
+      line(g, [[hx + 5 + turn, hy + 5.8], [hx + 10.5 + turn, hy + 5.6]], 1.6, look.hair)
+      path(g, look.suit ? 'rgba(22,16,14,.7)' : look.hair, () => {
+        g.moveTo(hx - 3, hy + 6); g.quadraticCurveTo(hx + 2, hy + 15, hx + 9, hy + 10)
+        g.quadraticCurveTo(hx + 6, hy + 10, hx + 3, hy + 9); g.quadraticCurveTo(hx, hy + 8, hx - 3, hy + 6)
       })
     }
-    // Neck and head (seen from slightly to the side)
-    const hx = sh[0] + 2 + hug * 3 + p.shake * 2.5, hy = sh[1] - 19
-    limb(g, [[sh[0] + 1, sh[1] - 1], [hx, hy + 8]], 8, look.skin)
-    if (look.long) shape(g, look.hair, () => {
-      g.moveTo(hx - 2, hy - 15); g.bezierCurveTo(hx - 21, hy - 12, hx - 14, hy + 14, hx - 16, hy + 22)
-      g.lineTo(hx - 2, hy + 17); g.lineTo(hx, hy)
+    if (look.head === 'hijab') line(g, [[hx + 6, hy - 11], [hx - 4, hy - 10], [hx - 6, hy + 2], [hx - 1, hy + 12]], 4.2, cloth2)
+    else path(g, look.hair, () => {
+      g.moveTo(hx - 9.5, hy + (woman ? 6 : 1)); g.bezierCurveTo(hx - 14, hy - 12, hx - 4, hy - 18.5, hx + 5, hy - 15)
+      g.bezierCurveTo(hx + 11, hy - 14, hx + 12, hy - 9, hx + 10, hy - 6)
+      g.quadraticCurveTo(hx + 4, hy - 10, hx - 1, hy - 7); g.quadraticCurveTo(hx - 5, hy - 5, hx - 6, hy + 1)
     })
-    shape(g, look.skin, () => {
-      g.moveTo(hx - 11, hy - 4); g.bezierCurveTo(hx - 11, hy - 18, hx + 13, hy - 18, hx + 13, hy - 3)
-      g.bezierCurveTo(hx + 13, hy + 9, hx + 8, hy + 16, hx + 3, hy + 16); g.bezierCurveTo(hx - 5, hy + 15, hx - 11, hy + 7, hx - 11, hy - 4)
-    })
-    const turn = p.shake * 2.5
-    // nose, ear
-    shape(g, look.skin, () => { g.moveTo(hx + 12 + turn, hy - 2); g.lineTo(hx + 16 + turn, hy + 4); g.lineTo(hx + 11 + turn, hy + 5) })
-    oval(g, hx - 6, hy + 1, 2.6, 3.8, '#9c6244')
-    // eyes and brows
-    for (const ex of [2.2, 9.2]) {
-      if (hug > 0.7) limb(g, [[hx + ex - 2 + turn, hy - 1], [hx + ex + turn, hy + 0.5], [hx + ex + 2 + turn, hy - 1]], 1.3, '#241712')
-      else { oval(g, hx + ex + turn, hy - 1, 1.9, 1.5, '#fff'); oval(g, hx + ex + turn + 0.5, hy - 1, 1.2, 1.3, '#241712') }
-      limb(g, [[hx + ex - 2.6 + turn, hy - 4.6], [hx + ex + 2.4 + turn, hy - 5.2]], look.hero ? 2 : 1.4, look.hair)
-    }
-    if (look.hero) {
-      // mustache and chin beard
-      limb(g, [[hx + 3, hy + 8.6], [hx + 8, hy + 6.8], [hx + 12.5, hy + 8.2]], 1.9, look.hair)
-      limb(g, [[hx + 4, hy + 14], [hx + 9, hy + 13.4]], 2.8, 'rgba(23,18,15,.85)')
-    }
-    limb(g, [[hx + 5 + turn, hy + 10], [hx + 8 + turn, hy + (p.hug > 0.3 ? 11.4 : 10.6)], [hx + 11 + turn, hy + 9.6]], 1.4, '#7b3b32')
-    // hair on top
-    shape(g, look.hair, () => {
-      g.moveTo(hx - 11, hy + 3)
-      g.bezierCurveTo(hx - 17, hy - 14, hx - 6, hy - 23, hx + 5, hy - 20)
-      g.bezierCurveTo(hx + 14, hy - 20, hx + 17, hy - 12, hx + 13, hy - 6)
-      g.quadraticCurveTo(hx + 7, hy - 12, hx + 1, hy - 8)
-      g.quadraticCurveTo(hx - 5, hy - 7, hx - 7, hy + 2)
-    })
+    if (look.head === 'cap') path(g, '#f6f7fa', () => { g.ellipse(hx - 1, hy - 10, 10.5, 7, -0.12, Math.PI, Math.PI * 2) })
+    // scarf across the chest
+    if (woman && look.head !== 'hijab') line(g, [[sh[0] - 6, sh[1] + 2], [sh[0] + 9, sh[1] + 19], [sh[0] + 1, sh[1] - 1]], 3.6, cloth2)
   }
   g.restore()
 }
+const swingHem = (p: Pose) => Math.sin(p.phase * Math.PI * 4) * 1.6 * p.walk
 
-function bubble(g: G, x: number, y: number, text: string, mine: boolean, k: number) {
-  g.save(); g.font = '600 13px Inter, "Noto Sans Bengali", sans-serif'
-  const w = g.measureText(text).width + 22
-  const left = Math.max(6, Math.min(W - w - 6, x - w / 2))
-  g.translate(x, y + 16); g.scale(k, k); g.translate(-x, -y - 16)
-  g.shadowColor = 'rgba(48,92,180,.22)'; g.shadowBlur = 8; g.shadowOffsetY = 3
-  shape(g, mine ? '#2f6bdc' : '#ffffff', () => g.roundRect(left, y - 14, w, 28, mine ? [14, 14, 14, 3] : [14, 14, 3, 14]))
+function bubble(g: G, x: number, text: string, mine: boolean, k: number) {
+  g.save(); g.font = '600 12.5px Inter, "Noto Sans Bengali", sans-serif'
+  const lines = ['']
+  for (const word of text.split(' ')) {
+    const next = (lines[lines.length - 1] + ' ' + word).trim()
+    if (g.measureText(next).width > 150 && lines[lines.length - 1]) lines.push(word)
+    else lines[lines.length - 1] = next
+  }
+  const w = Math.max(...lines.map((l) => g.measureText(l).width)) + 24, h = lines.length * 17 + 12
+  const left = Math.max(6, Math.min(W - w - 6, x - w / 2)), bottom = 80
+  g.translate(x, bottom); g.scale(k, k); g.translate(-x, -bottom)
+  g.shadowColor = 'rgba(30,50,110,.22)'; g.shadowBlur = 9; g.shadowOffsetY = 3
+  path(g, mine ? '#2f6bdc' : '#ffffff', () => g.roundRect(left, bottom - h, w, h, mine ? [14, 14, 14, 3] : [14, 14, 3, 14]))
   g.shadowColor = 'transparent'
   g.fillStyle = mine ? '#fff' : '#17264a'; g.textAlign = 'center'; g.textBaseline = 'middle'
-  g.fillText(text, left + w / 2, y + 1)
+  lines.forEach((l, i) => g.fillText(l, left + w / 2, bottom - h + 14.5 + i * 17))
   g.restore()
 }
 
-function scenery(g: G, far: number) {
-  g.clearRect(0, 0, W, H)
-  const mod = (v: number, m: number) => ((v % m) + m) % m
-  for (let i = 0; i < 7; i++) {
-    const x = mod(i * 78 - far * 0.35, 546) - 80, h = 58 + ((i * 37) % 52)
-    g.fillStyle = 'rgba(143,176,238,.20)'; g.beginPath(); g.roundRect(x, GROUND - h - 14, 48, h + 14, [10, 10, 0, 0]); g.fill()
+const mod = (v: number, m: number) => ((v % m) + m) % m
+function street(g: G, far: number, t: number) {
+  const sky = g.createLinearGradient(0, 0, 0, GROUND)
+  sky.addColorStop(0, '#dce9ff'); sky.addColorStop(0.65, '#f4f7ff'); sky.addColorStop(1, '#fdf3ea')
+  g.fillStyle = sky; g.fillRect(0, 0, W, GROUND)
+  oval(g, 306, 38, 15, 15, '#ffd9a0')
+  for (let i = 0; i < 3; i++) {
+    const x = mod(i * 150 + 60 - t * 3 - far * 0.04, 460) - 50, y = 26 + i * 17
+    for (const [dx, dy, r] of [[0, 0, 9], [11, -5, 11], [23, 0, 8]]) oval(g, x + dx, y + dy, r, r * 0.7, 'rgba(255,255,255,.85)')
   }
-  // people passing in the distance
-  for (let i = 0; i < 5; i++) {
-    const x = mod(i * 97 - far * 0.65, 485) - 60, y = GROUND - 16
-    oval(g, x, y - 46, 6, 6.5, 'rgba(74,130,222,.28)')
-    limb(g, [[x, y - 34], [x, y - 20]], 11, 'rgba(74,130,222,.28)')
-    const s = Math.sin(far / 16 + i * 2) * 6
-    limb(g, [[x + s, y], [x, y - 18], [x - s, y]], 4.5, 'rgba(74,130,222,.28)')
+  for (let i = 0; i < 8; i++) { // buildings
+    const x = mod(i * 72 - far * 0.22, 576) - 90, h = 78 + ((i * 43) % 60), top = GROUND - 26 - h
+    g.fillStyle = ['#c4d4f4', '#cddcf6', '#bccdf0'][i % 3]; g.fillRect(x, top, 54, h + 26)
+    for (let yy = top + 9; yy < GROUND - 42; yy += 15) for (let xx = x + 8; xx < x + 46; xx += 14) {
+      g.fillStyle = (xx - x + yy - top + i * 7) % 5 < 2 ? '#fdf0c8' : '#eaf1ff'; g.fillRect(xx, yy, 7, 8)
+    }
   }
-  g.fillStyle = '#dce7fb'; g.fillRect(0, GROUND + 2, W, H - GROUND)
-  for (let x = -mod(far, 46); x < W; x += 46) limb(g, [[x, GROUND + 13], [x + 18, GROUND + 13]], 2.5, '#c3d4f6')
+  for (let i = 0; i < 4; i++) { // trees and lamp posts
+    const x = mod(i * 134 - far * 0.55, 536) - 80
+    bone(g, [x, GROUND - 8], [x, GROUND - 48], 3.5, 2.2, '#8a6a52')
+    for (const [dx, dy, r] of [[0, -62, 17], [-12, -52, 12], [12, -53, 13]]) oval(g, x + dx, GROUND + dy, r, r, '#8fc3a4')
+    oval(g, x - 4, GROUND - 66, 10, 9, '#a6d3b6')
+    line(g, [[x + 66, GROUND - 6], [x + 66, GROUND - 92], [x + 76, GROUND - 92]], 2.2, '#8793b3')
+    oval(g, x + 77, GROUND - 90, 4, 3, '#ffe2a6')
+  }
+  const road = g.createLinearGradient(0, GROUND - 12, 0, H)
+  road.addColorStop(0, '#e6e9f2'); road.addColorStop(1, '#c9d0e2')
+  g.fillStyle = road; g.fillRect(0, GROUND - 8, W, H - GROUND + 8)
+  for (let x = -mod(far, 40); x < W + 20; x += 40) line(g, [[x + 8, GROUND - 8], [x - 8, H]], 1, '#bcc4da')
+  line(g, [[0, GROUND - 8], [W, GROUND - 8]], 1.5, '#aab4cf')
 }
 
-export default function WalkScene({ searching, found, onMet }: Props) {
+export default function WalkScene(props: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
-  const live = useRef({ searching, found, onMet })
-  live.current = { searching, found, onMet }
+  const live = useRef(props)
+  live.current = props
 
   useEffect(() => {
     const c = ref.current!
@@ -157,60 +264,97 @@ export default function WalkScene({ searching, found, onMet }: Props) {
     c.width = W * dpr; c.height = H * dpr
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
 
-    type Step = 'idle' | 'walk' | 'ask' | 'no' | 'yes' | 'hug'
-    let step: Step = 'idle', t = 0, far = 0, phase = 0, walk = 0, n = 0, told = false
-    let npcX = W + 40, oldX = -100, old = PEOPLE[0]
+    type Step = 'idle' | 'walk' | 'ask' | 'no' | 'bye' | 'yes' | 'meet'
+    let step: Step = 'idle', t = 0, clock = 0, far = 0, phase = 0, walk = 0, n = 0, told = false
+    let npcX = W + 40, oldX = -200
+    let npc = WOMEN[0], old = MEN[0]
     const to = (s: Step) => { step = s; t = 0 }
+    const pick = (): Look => {
+      const L = live.current
+      const g2: G2 = L.found && L.peer ? L.peer : L.want !== 'any' ? L.want : n % 2 ? 'm' : 'f'
+      const list = g2 === 'm' ? MEN : WOMEN
+      return list[(Math.floor(n / (L.want === 'any' ? 2 : 1))) % list.length]
+    }
+    const draw = (people: Pose[]) => {
+      for (const layer of ['back', 'body', 'front'] as const) people.forEach((p) => person(g, p, layer))
+    }
+    const still = (x: number, dir: 1 | -1, look: Look): Pose =>
+      ({ x, dir, look, t: clock, phase: 0, walk: 0, hug: 0, bow: 0, shake: 0, nod: 0, wave: 0, talk: false })
 
     let raf = 0, last = performance.now()
     const frame = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt
+      const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt; clock += dt
       const L = live.current
-      if (!L.searching && !L.found) { if (step !== 'idle') { to('idle'); npcX = W + 40 } }
-      else if (step === 'idle') { npcX = W + 30; told = false; to('walk') }
+      if (!L.searching && !L.found) { if (step !== 'idle') { to('idle'); oldX = -200 } }
+      else if (step === 'idle') { npc = pick(); npcX = W + 30; told = false; to('walk') }
 
-      const moving = step === 'walk'
-      walk += ((moving ? 1 : 0) - walk) * Math.min(1, dt * 9)
-      if (moving) {
-        phase += dt * 6.4
-        const d = dt * 92
-        far += d; oldX -= d; npcX -= d
-        if (npcX <= HERO_X + MEET) { npcX = HERO_X + MEET; to('ask') }
+      walk += ((step === 'walk' ? 1 : 0) - walk) * Math.min(1, dt * 7)
+      // the ground moves exactly as fast as the foot that stands on it, so feet do not slide
+      const cycle = L.found ? 0.8 : 1.05
+      if (walk > 0.02) {
+        phase += dt / cycle
+        const d = dt * (STRIDE / (STANCE * cycle)) * walk
+        far += d; oldX -= d
+        if (step === 'walk') {
+          npcX -= d
+          if (npcX <= HERO_X + MEET) { npcX = HERO_X + MEET; to('ask') }
+        }
       }
-      if (step === 'ask' && t > 1.1) to(L.found ? 'yes' : 'no')
-      if (step === 'no' && t > 1.3) { old = PEOPLE[n % PEOPLE.length]; oldX = npcX; n++; npcX = W + 60; to('walk') }
-      if (step === 'yes' && t > 0.9) to('hug')
-      if (step === 'hug' && t > 2.3 && !told) { told = true; L.onMet() }
+      if (step === 'ask' && t > 1.7) to(L.found && (!L.peer || npc.g === L.peer) ? 'yes' : 'no')
+      if (step === 'no' && t > 1.5) to('bye')
+      if (step === 'bye' && t > 1) { old = npc; oldX = npcX; n++; npc = pick(); npcX = W + 40; to('walk') }
+      if (step === 'yes' && t > 1.3) to('meet')
+      if (step === 'meet' && t > 2.8 && !told) { told = true; L.onMet() }
 
-      const hug = step === 'hug' ? Math.min(1, t / 0.7) : 0
-      const ease = hug * hug * (3 - 2 * hug)
-      const look = PEOPLE[n % PEOPLE.length]
+      const same = npc.g === L.me
+      const k = step === 'meet' ? smooth(t / 0.9) : 0
+      const hug = same ? k : 0, bow = same ? 0 : k
       const me: Pose = {
-        x: HERO_X + ease * 22, dir: 1, look: HERO, phase, walk, hug: ease, shake: 0,
-        wave: step === 'ask' ? Math.min(1, t * 4) * 0.8 : step === 'idle' ? 0.55 + Math.sin(now / 260) * 0.12 : 0,
+        ...still(HERO_X + hug * 19 - bow * 9, 1, HERO[L.me]), phase, walk, hug, bow,
+        wave: step === 'ask' ? smooth(t * 3) * (1 - smooth((t - 1.3) * 3)) : step === 'idle' ? 0.6 : 0,
+        nod: step === 'bye' ? Math.sin(t * 6) : 0,
+        talk: (step === 'ask' && t < 1.2) || step === 'bye' || (step === 'meet' && t > 1),
       }
       const them: Pose = {
-        x: npcX - ease * 22, dir: -1, look, phase: 0, walk: 0, hug: ease,
-        shake: step === 'no' ? Math.sin(t * 13) : 0, wave: 0,
+        ...still(npcX - hug * 19 + bow * 9, -1, npc), hug, bow,
+        shake: step === 'no' ? Math.sin(t * 9) * (1 - smooth(t - 0.6)) : 0,
+        nod: step === 'yes' ? Math.sin(t * 8) : 0,
+        talk: (step === 'no' || step === 'yes') && t < 1,
       }
       if (step === 'idle') me.x = W / 2
 
-      scenery(g, far)
-      for (const x of [me.x, ...(step === 'idle' ? [] : [them.x])]) oval(g, x, GROUND + 4, 24, 5, 'rgba(30,60,130,.14)')
-      // The person who said no stays behind while he walks on
-      if (oldX > -60 && step !== 'idle') (['back', 'body', 'front'] as const).forEach((l) =>
-        person(g, { x: oldX, dir: -1, look: old, phase: 0, walk: 0, hug: 0, shake: 0, wave: 0 }, l))
-      const pair = step === 'idle' ? [me] : [them, me]
-      for (const layer of ['back', 'body', 'front'] as const) pair.forEach((p) => person(g, p, layer))
+      street(g, far, clock)
+      // passers-by behind
+      g.save(); g.globalAlpha = 0.42
+      for (let i = 0; i < 4; i++) {
+        const dir = i % 2 ? 1 : -1
+        const x = mod(i * 118 + dir * clock * 17 - far * 0.7, 470) - 55
+        g.save(); g.translate(x, GROUND - 14); g.scale(0.56, 0.56); g.translate(-x, -GROUND)
+        const look = (i % 2 ? MEN : WOMEN)[(i + 1) % 4]
+        draw([{ ...still(x, dir as 1 | -1, look), phase: clock / 1.1 + i * 0.3, walk: 1 }])
+        g.restore()
+      }
+      g.restore()
+      const near = step === 'idle' ? [me] : [them, me]
+      for (const p of near) oval(g, p.x, GROUND + 2, 23, 4.5, 'rgba(30,45,90,.16)')
+      // the one who said no stays behind while our walker goes on
+      if (oldX > -60 && step !== 'idle') draw([still(oldX, -1, old)])
+      draw(near)
 
-      if (step === 'ask') bubble(g, HERO_X + 6, 48, 'কথা বলবেন?', true, Math.min(1, t * 6))
-      if (step === 'no') bubble(g, npcX, 48, NO[n % NO.length], false, Math.min(1, t * 6))
-      if (step === 'yes') bubble(g, npcX, 48, 'হ্যাঁ, চলুন!', false, Math.min(1, t * 6))
-      if (step === 'hug' && t > 0.5) for (let i = 0; i < 6; i++) {
-        const k = (t * 0.55 + i / 6) % 1
-        const x = (me.x + them.x) / 2 + Math.sin(i * 2.4 + k * 4) * 30, y = 90 - k * 76
-        g.globalAlpha = 1 - k; g.fillStyle = i % 2 ? '#3f7be0' : '#ef5b7b'
-        g.font = `${12 + (i % 3) * 4}px sans-serif`; g.textAlign = 'center'; g.fillText('\u2665', x, y); g.globalAlpha = 1
+      const pop = smooth(t * 5)
+      if (step === 'ask') bubble(g, HERO_X, ASK[n % ASK.length], true, pop)
+      if (step === 'no') bubble(g, npcX, NO[n % NO.length], false, pop)
+      if (step === 'bye') bubble(g, HERO_X, BYE[n % BYE.length], true, pop)
+      if (step === 'yes') bubble(g, npcX, YES[n % YES.length], false, pop)
+      if (step === 'meet' && t > 0.9) {
+        bubble(g, (me.x + them.x) / 2, GLAD[n % GLAD.length], true, smooth((t - 0.9) * 5))
+        for (let i = 0; i < 7; i++) {
+          const f = (t * 0.5 + i / 7) % 1
+          g.globalAlpha = 1 - f; g.fillStyle = i % 2 ? '#3f7be0' : '#ef5b7b'
+          g.font = `${11 + (i % 3) * 4}px sans-serif`; g.textAlign = 'center'
+          g.fillText(same ? '\u2665' : '\u2726', (me.x + them.x) / 2 + Math.sin(i * 2.4 + f * 4) * 52, 190 - f * 100)
+        }
+        g.globalAlpha = 1
       }
       raf = requestAnimationFrame(frame)
     }
@@ -220,10 +364,10 @@ export default function WalkScene({ searching, found, onMet }: Props) {
 
   // People who turned motion off should not wait for the walking to finish
   useEffect(() => {
-    if (!found || !window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (!props.found || !window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const t = window.setTimeout(() => live.current.onMet(), 600)
     return () => window.clearTimeout(t)
-  }, [found])
+  }, [props.found])
 
-  return <canvas ref={ref} role="img" aria-label="A man walking up to people to find someone to talk with" className="mx-auto block w-full max-w-sm" />
+  return <canvas ref={ref} role="img" aria-label="A person walking down a street, asking people to talk" className="mx-auto block w-full max-w-sm overflow-hidden rounded-3xl shadow-soft" />
 }
