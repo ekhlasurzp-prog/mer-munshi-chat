@@ -1,0 +1,28 @@
+Songjog 3D Human Character Models (GLB)
+=======================================
+
+To display realistic 3D rigged human characters (not primitive shapes),
+place royalty-free / CC0 Draco-compressed .glb files in this folder:
+
+Required minimum (2 files — automatically shared across characters if others are absent):
+  - hero-male.glb
+  - hero-female.glb
+
+Optional unique NPCs (recommended for distinct outfits & proportions):
+  - male-1.glb, male-2.glb, male-3.glb, male-4.glb
+  - female-1.glb, female-2.glb, female-3.glb, female-4.glb
+
+Legally usable sources:
+  1. Adobe Mixamo (royalty-free for commercial & web/mobile apps)
+  2. Sketchfab CC0 / Poly Haven CC0 humanoid models rigged via Mixamo
+
+Embedded animation clip names recognized automatically (case-insensitive):
+  - Idle / Stand
+  - Walk
+  - Wave
+  - Talk
+  - Nod
+  - Shake
+  - Hug (optional; procedural salam & embrace fallback included)
+  - Sit
+  - Phone
