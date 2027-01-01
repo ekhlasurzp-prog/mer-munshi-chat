@@ -66,7 +66,8 @@ const BASE_COLS = 'id,conversation_id,sender_id,body,created_at,deleted_at,attac
 // Replies need the "reply_to" column (added by an SQL file). Until it exists, replying stays switched off.
 const REPLY_KEY = 'mmc-reply-ok'
 let replyReady = (() => { try { return localStorage.getItem(REPLY_KEY) === '1' } catch { return false } })()
-let COLS = replyReady ? `${BASE_COLS},reply_to` : BASE_COLS
+// Typed as '*' on purpose: Supabase's type check cannot read a column list that changes while the app runs
+let COLS = (replyReady ? `${BASE_COLS},reply_to` : BASE_COLS) as '*'
 const EMOJIS = ['\u{1F339}', '\u{1F44D}', '\u2764\uFE0F', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F64F}']
 const QUICK = EMOJIS[0] // the rose: added by double-tapping a message
 const MAX_IMAGE = 10 * 1024 * 1024 // 10 MB
@@ -346,7 +347,7 @@ export default function ChatShell() {
         const probe = await sb.from('messages').select('reply_to').limit(1)
         if (!probe.error) {
           replyReady = true
-          COLS = `${BASE_COLS},reply_to`
+          COLS = `${BASE_COLS},reply_to` as '*'
           try { localStorage.setItem(REPLY_KEY, '1') } catch { /* ignore */ }
           setCanReply(true)
         }
