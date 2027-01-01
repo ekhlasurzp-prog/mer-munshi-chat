@@ -36,3 +36,15 @@ export async function saveDetails(userId: string, d: Details) {
 }
 
 export const EMPTY: Details = { display_name: '', bio: '', district: '', interests: [] }
+
+// Male or female: chosen once, private, used by random chat
+export type Gender = 'm' | 'f'
+export async function getGender(userId: string): Promise<Gender | null> {
+  const { data, error } = await supabase!.from('user_gender').select('gender').eq('user_id', userId).maybeSingle()
+  if (error) throw error
+  return (data?.gender as Gender | undefined) ?? null
+}
+export async function saveGender(userId: string, gender: Gender) {
+  const { error } = await supabase!.from('user_gender').insert({ user_id: userId, gender })
+  return error && error.code !== '23505' ? error : null
+}
