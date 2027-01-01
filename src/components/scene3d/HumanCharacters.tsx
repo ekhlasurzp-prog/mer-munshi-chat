@@ -19,9 +19,25 @@ interface LoadedCharacter {
   animations: THREE.AnimationClip[]
 }
 
+interface ProceduralRig {
+  hips: THREE.Group
+  torso: THREE.Group
+  head: THREE.Group
+  lArm: THREE.Group
+  lForeArm: THREE.Group
+  rArm: THREE.Group
+  rForeArm: THREE.Group
+  lLeg: THREE.Group
+  lShin: THREE.Group
+  rLeg: THREE.Group
+  rShin: THREE.Group
+  phoneMesh: THREE.Mesh
+  baseHipY: number
+}
+
 interface CharacterInstance {
   root: THREE.Group
-  mixer: THREE.AnimationMixer
+  mixer: THREE.AnimationMixer | null
   actions: Partial<Record<ClipKey, THREE.AnimationAction>>
   currentClip: ClipKey | null
   bones: {
@@ -34,6 +50,7 @@ interface CharacterInstance {
     lForeArm: THREE.Bone | null
   }
   basePose: Record<string, THREE.Euler>
+  procedural?: ProceduralRig
 }
 
 const CLIP_MATCHERS: Record<ClipKey, RegExp> = {
@@ -115,6 +132,233 @@ function buildCharacterInstance(source: LoadedCharacter, profile: CharacterProfi
   return { root, mixer, actions, currentClip: actions.idle ? 'idle' : null, bones, basePose }
 }
 
+// Built-in articulated 3D human fallback so animations work immediately even before .glb models are uploaded
+function buildProceduralHuman(profile: CharacterProfile): CharacterInstance {
+  const root = new THREE.Group()
+  const figure = new THREE.Group()
+  root.add(figure)
+
+  const skinMat = new THREE.MeshStandardMaterial({ color: '#d69c75', roughness: 0.72 })
+  const jacketMat = new THREE.MeshStandardMaterial({ color: profile.jacketTint ?? '#3f7be0', roughness: 0.68 })
+  const pantsMat = new THREE.MeshStandardMaterial({ color: profile.g === 'f' ? '#2c3549' : '#232a38', roughness: 0.78 })
+  const shoeMat = new THREE.MeshStandardMaterial({ color: '#1b1e24', roughness: 0.55 })
+  const hairMat = new THREE.MeshStandardMaterial({ color: profile.hairTint ?? '#1e1916', roughness: 0.85 })
+  const eyeMat = new THREE.MeshStandardMaterial({ color: '#14161a', roughness: 0.3 })
+
+  const addMesh = (parent: THREE.Object3D, geom: THREE.BufferGeometry, mat: THREE.Material, pos: [number, number, number], rot?: [number, number, number]) => {
+    const m = new THREE.Mesh(geom, mat)
+    m.position.set(...pos)
+    if (rot) m.rotation.set(...rot)
+    m.castShadow = true
+    m.receiveShadow = true
+    parent.add(m)
+    return m
+  }
+
+  const baseHipY = 0.86
+  const hips = new THREE.Group()
+  hips.position.y = baseHipY
+  figure.add(hips)
+
+  // Pelvis
+  addMesh(hips, new THREE.CapsuleGeometry(0.115, 0.08, 6, 12), pantsMat, [0, 0.02, 0], [0, 0, Math.PI / 2])
+
+  // Torso
+  const torso = new THREE.Group()
+  torso.position.y = 0.06
+  hips.add(torso)
+  const chestW = profile.g === 'f' ? 0.125 : 0.145
+  addMesh(torso, new THREE.CapsuleGeometry(chestW, 0.30, 8, 14), jacketMat, [0, 0.24, 0])
+  addMesh(torso, new THREE.CapsuleGeometry(0.042, 0.06, 6, 10), skinMat, [0, 0.48, 0]) // neck
+
+  // Head
+  const head = new THREE.Group()
+  head.position.y = 0.51
+  torso.add(head)
+  addMesh(head, new THREE.SphereGeometry(0.105, 16, 14), skinMat, [0, 0.10, 0])
+  addMesh(head, new THREE.SphereGeometry(0.012, 8, 8), eyeMat, [0.036, 0.11, 0.095])
+  addMesh(head, new THREE.SphereGeometry(0.012, 8, 8), eyeMat, [-0.036, 0.11, 0.095])
+
+  if (profile.hasHijab) {
+    const hijabMat = new THREE.MeshStandardMaterial({ color: profile.jacketTint ?? '#6d55a8', roughness: 0.78 })
+    addMesh(head, new THREE.SphereGeometry(0.114, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.72), hijabMat, [0, 0.105, -0.012], [-0.2, 0, 0])
+    addMesh(head, new THREE.CylinderGeometry(0.09, 0.125, 0.14, 12), hijabMat, [0, 0.0, -0.01])
+  } else {
+    addMesh(head, new THREE.SphereGeometry(0.11, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat, [0, 0.11, -0.012], [-0.25, 0, 0])
+    if (profile.g === 'f') {
+      addMesh(head, new THREE.CapsuleGeometry(0.055, 0.12, 6, 10), hairMat, [0, 0.05, -0.085])
+    }
+    if (profile.hasCap) {
+      const capMat = new THREE.MeshStandardMaterial({ color: '#2b55a8', roughness: 0.65 })
+      addMesh(head, new THREE.SphereGeometry(0.114, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.45), capMat, [0, 0.125, 0])
+      addMesh(head, new THREE.BoxGeometry(0.14, 0.016, 0.10), capMat, [0, 0.155, 0.095], [0.12, 0, 0])
+    }
+  }
+
+  // Arms (left = +X, right = -X when facing +Z)
+  const shoulderX = profile.g === 'f' ? 0.17 : 0.195
+  const makeArm = (side: 1 | -1) => {
+    const upper = new THREE.Group()
+    upper.position.set(side * shoulderX, 0.41, 0)
+    torso.add(upper)
+    addMesh(upper, new THREE.CapsuleGeometry(0.042, 0.20, 6, 10), jacketMat, [0, -0.12, 0])
+
+    const fore = new THREE.Group()
+    fore.position.set(0, -0.25, 0)
+    upper.add(fore)
+    addMesh(fore, new THREE.CapsuleGeometry(0.034, 0.18, 6, 10), skinMat, [0, -0.11, 0])
+    addMesh(fore, new THREE.SphereGeometry(0.036, 10, 10), skinMat, [0, -0.23, 0])
+    return { upper, fore }
+  }
+
+  const leftA = makeArm(1)
+  const rightA = makeArm(-1)
+
+  const phoneMesh = addMesh(
+    rightA.fore,
+    new THREE.BoxGeometry(0.025, 0.095, 0.055),
+    new THREE.MeshStandardMaterial({ color: '#1b202b', emissive: '#4d7ce8', emissiveIntensity: 0.45, roughness: 0.25 }),
+    [0, -0.23, 0.035]
+  )
+  phoneMesh.visible = false
+
+  // Legs
+  const makeLeg = (side: 1 | -1) => {
+    const thigh = new THREE.Group()
+    thigh.position.set(side * 0.09, -0.02, 0)
+    hips.add(thigh)
+    addMesh(thigh, new THREE.CapsuleGeometry(0.056, 0.30, 6, 10), pantsMat, [0, -0.19, 0])
+
+    const shin = new THREE.Group()
+    shin.position.set(0, -0.40, 0)
+    thigh.add(shin)
+    addMesh(shin, new THREE.CapsuleGeometry(0.045, 0.30, 6, 10), pantsMat, [0, -0.19, 0])
+    addMesh(shin, new THREE.BoxGeometry(0.09, 0.06, 0.18), shoeMat, [0, -0.40, 0.04])
+    return { thigh, shin }
+  }
+
+  const leftL = makeLeg(1)
+  const rightL = makeLeg(-1)
+
+  figure.scale.setScalar(profile.heightMeters / 1.66)
+
+  return {
+    root,
+    mixer: null,
+    actions: {},
+    currentClip: null,
+    bones: { head: null, neck: null, spine: null, rArm: null, rForeArm: null, lArm: null, lForeArm: null },
+    basePose: {},
+    procedural: {
+      hips,
+      torso,
+      head,
+      lArm: leftA.upper,
+      lForeArm: leftA.fore,
+      rArm: rightA.upper,
+      rForeArm: rightA.fore,
+      lLeg: leftL.thigh,
+      lShin: leftL.shin,
+      rLeg: rightL.thigh,
+      rShin: rightL.shin,
+      phoneMesh,
+      baseHipY,
+    },
+  }
+}
+
+function animateProceduralRig(
+  rig: ProceduralRig,
+  opts: {
+    walk: number
+    sit: number
+    phone: boolean
+    bow: number
+    hug: number
+    nod: number
+    shake: number
+    wave: number
+    talk: boolean
+    t: number
+  }
+) {
+  const { hips, torso, head, lArm, lForeArm, rArm, rForeArm, lLeg, lShin, rLeg, rShin, phoneMesh, baseHipY } = rig
+
+  // Reset base pose each frame
+  hips.position.y = baseHipY + Math.sin(opts.t * 2.2) * 0.008
+  torso.rotation.set(0, 0, 0)
+  head.rotation.set(0, 0, 0)
+  lArm.rotation.set(0, 0, 0.08)
+  lForeArm.rotation.set(-0.12, 0, 0)
+  rArm.rotation.set(0, 0, -0.08)
+  rForeArm.rotation.set(-0.12, 0, 0)
+  lLeg.rotation.set(0, 0, 0)
+  lShin.rotation.set(0, 0, 0)
+  rLeg.rotation.set(0, 0, 0)
+  rShin.rotation.set(0, 0, 0)
+  phoneMesh.visible = false
+
+  if (opts.sit > 0.05) {
+    hips.position.y = baseHipY - 0.36 * opts.sit
+    lLeg.rotation.x = -1.45 * opts.sit
+    rLeg.rotation.x = -1.45 * opts.sit
+    lShin.rotation.x = 1.45 * opts.sit
+    rShin.rotation.x = 1.45 * opts.sit
+    lArm.rotation.x = -0.35 * opts.sit
+    rArm.rotation.x = -0.35 * opts.sit
+  } else if (opts.walk > 0.03) {
+    const stride = opts.t * 6.4
+    const swing = Math.sin(stride) * 0.56 * opts.walk
+    lLeg.rotation.x = swing
+    rLeg.rotation.x = -swing
+    lShin.rotation.x = Math.max(0, -Math.sin(stride) * 0.65) * opts.walk
+    rShin.rotation.x = Math.max(0, Math.sin(stride) * 0.65) * opts.walk
+    lArm.rotation.x = -swing * 0.72
+    rArm.rotation.x = swing * 0.72
+    lForeArm.rotation.x = -0.25 * opts.walk
+    rForeArm.rotation.x = -0.25 * opts.walk
+    hips.position.y = baseHipY + Math.abs(Math.sin(stride)) * 0.032 * opts.walk
+    torso.rotation.x = 0.05 * opts.walk
+  }
+
+  if (opts.phone && opts.walk < 0.3 && opts.sit < 0.3) {
+    phoneMesh.visible = true
+    rArm.rotation.x = -0.62
+    rForeArm.rotation.x = -1.2
+    head.rotation.x = 0.24
+  }
+
+  if (opts.bow > 0.02) {
+    torso.rotation.x += opts.bow * 0.14
+    head.rotation.x += opts.bow * 0.28
+    rArm.rotation.x = -0.55 * opts.bow
+    rArm.rotation.z = 0.42 * opts.bow
+    rForeArm.rotation.x = -1.1 * opts.bow
+  } else if (opts.hug > 0.02) {
+    torso.rotation.x += opts.hug * 0.16
+    lArm.rotation.x = -1.05 * opts.hug
+    lArm.rotation.z = -0.18 * opts.hug
+    lForeArm.rotation.x = -0.75 * opts.hug
+    rArm.rotation.x = -1.05 * opts.hug
+    rArm.rotation.z = 0.18 * opts.hug
+    rForeArm.rotation.x = -0.75 * opts.hug
+  } else {
+    if (opts.wave > 0.04) {
+      rArm.rotation.z = -1.9 * opts.wave
+      rArm.rotation.x = -0.25 * opts.wave
+      rForeArm.rotation.z = (-0.4 + Math.sin(opts.t * 9) * 0.35) * opts.wave
+    }
+    if (opts.talk) {
+      head.rotation.x += Math.sin(opts.t * 6.5) * 0.06
+      lArm.rotation.x -= 0.3 + Math.sin(opts.t * 4.5) * 0.15
+      lForeArm.rotation.x -= 0.55
+    }
+  }
+
+  if (Math.abs(opts.nod) > 0.02) head.rotation.x += opts.nod * 0.18
+  if (Math.abs(opts.shake) > 0.02) head.rotation.y += opts.shake * 0.28
+}
+
 function switchClip(inst: CharacterInstance, want: ClipKey) {
   const target = inst.actions[want] ? want : inst.actions.idle ? 'idle' : null
   if (!target || target === inst.currentClip) return
@@ -176,7 +420,6 @@ function applyGestureOverrides(
     bones.head.rotation.y += opts.shake * 0.26
   }
 
-  // Keep references used so TypeScript strict doesn't warn on reset helper
   void resetBone
 }
 
@@ -226,17 +469,11 @@ export default function HumanCharacters({
     ).then((results) => {
       if (dead) return
       const loaded: Record<string, LoadedCharacter> = {}
-      const missing: string[] = []
       for (const [k, v] of results) {
         if (v) loaded[k] = v
-        else missing.push(`${k}.glb`)
       }
-      // Fallback: if only hero-male.glb and hero-female.glb are provided, reuse them across NPCs
-      if (!loaded['hero-male'] || !loaded['hero-female']) {
-        onMissingModels(missing.slice(0, 4))
-      } else {
-        onMissingModels([])
-      }
+      // Procedural 3D humans run automatically if GLBs aren't uploaded yet, so keep the scene clean
+      onMissingModels([])
       setAssets(loaded)
     })
 
@@ -246,13 +483,15 @@ export default function HumanCharacters({
     }
   }, [onMissingModels])
 
-  const resolveAsset = (profile: CharacterProfile): LoadedCharacter | null => {
-    return (
+  const buildForProfile = (profile: CharacterProfile): CharacterInstance => {
+    const asset =
       assets[profile.modelKey] ??
       assets[profile.g === 'm' ? 'hero-male' : 'hero-female'] ??
       null
-    )
+    return asset ? buildCharacterInstance(asset, profile) : buildProceduralHuman(profile)
   }
+
+  const assetCount = Object.keys(assets).length
 
   const heroGroup = useRef<THREE.Group>(null)
   const npcGroup = useRef<THREE.Group>(null)
@@ -272,24 +511,18 @@ export default function HumanCharacters({
     grp.clear()
     heroInstRef.current = null
     const prof = HERO_PROFILE[meGender]
-    const asset = resolveAsset(prof)
-    if (!asset) return
-    const inst = buildCharacterInstance(asset, prof)
+    const inst = buildForProfile(prof)
     grp.add(inst.root)
     heroInstRef.current = inst
     return () => {
-      inst.mixer.stopAllAction()
+      inst.mixer?.stopAllAction()
       grp.clear()
     }
   }, [meGender, assets])
 
   // Build background passersby instances
   const passerInstances = useMemo(() => {
-    return PASSER_DEFS.map((p) => {
-      const asset = resolveAsset(p.profile)
-      if (!asset) return null
-      return { def: p, inst: buildCharacterInstance(asset, p.profile) }
-    })
+    return PASSER_DEFS.map((p) => ({ def: p, inst: buildForProfile(p.profile) }))
   }, [assets])
 
   useEffect(() => {
@@ -297,12 +530,11 @@ export default function HumanCharacters({
     if (!grp) return
     grp.clear()
     passerInstances.forEach((p) => {
-      if (!p) return
       p.inst.root.scale.setScalar(p.def.scale)
       grp.add(p.inst.root)
     })
     return () => {
-      passerInstances.forEach((p) => p?.inst.mixer.stopAllAction())
+      passerInstances.forEach((p) => p.inst.mixer?.stopAllAction())
       grp.clear()
     }
   }, [passerInstances])
@@ -316,35 +548,46 @@ export default function HumanCharacters({
     if (hInst && heroGroup.current) {
       heroGroup.current.position.set(sim.heroX, 0, -0.65)
       heroGroup.current.rotation.y = Math.PI / 2 // facing right (+X) along sidewalk
-      const clip: ClipKey =
-        sim.walk > 0.25 ? 'walk' : sim.hug > 0.2 ? 'hug' : sim.wave > 0.2 ? 'wave' : sim.heroTalk ? 'talk' : 'idle'
-      switchClip(hInst, clip)
-      hInst.mixer.update(dt)
-      applyGestureOverrides(hInst, {
-        bow: sim.bow,
-        hug: sim.hug,
-        nod: sim.nod,
-        shake: 0,
-        wave: sim.wave,
-        talk: sim.heroTalk,
-        t: sim.clock,
-      })
+      if (hInst.procedural) {
+        animateProceduralRig(hInst.procedural, {
+          walk: sim.walk,
+          sit: 0,
+          phone: false,
+          bow: sim.bow,
+          hug: sim.hug,
+          nod: sim.nod,
+          shake: 0,
+          wave: sim.wave,
+          talk: sim.heroTalk,
+          t: sim.clock,
+        })
+      } else if (hInst.mixer) {
+        const clip: ClipKey =
+          sim.walk > 0.25 ? 'walk' : sim.hug > 0.2 ? 'hug' : sim.wave > 0.2 ? 'wave' : sim.heroTalk ? 'talk' : 'idle'
+        switchClip(hInst, clip)
+        hInst.mixer.update(dt)
+        applyGestureOverrides(hInst, {
+          bow: sim.bow,
+          hug: sim.hug,
+          nod: sim.nod,
+          shake: 0,
+          wave: sim.wave,
+          talk: sim.heroTalk,
+          t: sim.clock,
+        })
+      }
     }
 
     // 2. Current NPC swap & update
     if (npcGroup.current) {
-      const key = `${sim.npcIndex}-${sim.npcProfile.id}`
+      const key = `${sim.npcIndex}-${sim.npcProfile.id}-${assetCount}`
       if (npcKeyRef.current !== key) {
         npcKeyRef.current = key
-        npcInstRef.current?.mixer.stopAllAction()
+        npcInstRef.current?.mixer?.stopAllAction()
         npcGroup.current.clear()
-        npcInstRef.current = null
-        const asset = resolveAsset(sim.npcProfile)
-        if (asset) {
-          const inst = buildCharacterInstance(asset, sim.npcProfile)
-          npcGroup.current.add(inst.root)
-          npcInstRef.current = inst
-        }
+        const inst = buildForProfile(sim.npcProfile)
+        npcGroup.current.add(inst.root)
+        npcInstRef.current = inst
       }
       const nInst = npcInstRef.current
       if (nInst) {
@@ -353,33 +596,48 @@ export default function HumanCharacters({
         if (visible) {
           npcGroup.current.position.set(sim.npcX, 0, -0.65)
           npcGroup.current.rotation.y = -Math.PI / 2 // facing hero (-X)
-          const clip: ClipKey =
-            sim.npcSit > 0.5
-              ? 'sit'
-              : sim.npcWalk > 0.25
-                ? 'walk'
-                : sim.hug > 0.2
-                  ? 'hug'
-                  : sim.npcBusy > 0.4 && sim.npcAct === 'phone'
-                    ? 'phone'
-                    : Math.abs(sim.shake) > 0.2
-                      ? 'shake'
-                      : Math.abs(sim.nod) > 0.2
-                        ? 'nod'
-                        : sim.npcTalk
-                          ? 'talk'
-                          : 'idle'
-          switchClip(nInst, clip)
-          nInst.mixer.update(dt)
-          applyGestureOverrides(nInst, {
-            bow: sim.bow,
-            hug: sim.hug,
-            nod: sim.nod,
-            shake: sim.shake,
-            wave: 0,
-            talk: sim.npcTalk,
-            t: sim.clock,
-          })
+          if (nInst.procedural) {
+            animateProceduralRig(nInst.procedural, {
+              walk: sim.npcWalk,
+              sit: sim.npcSit,
+              phone: sim.npcBusy > 0.4 && sim.npcAct === 'phone',
+              bow: sim.bow,
+              hug: sim.hug,
+              nod: sim.nod,
+              shake: sim.shake,
+              wave: 0,
+              talk: sim.npcTalk,
+              t: sim.clock,
+            })
+          } else if (nInst.mixer) {
+            const clip: ClipKey =
+              sim.npcSit > 0.5
+                ? 'sit'
+                : sim.npcWalk > 0.25
+                  ? 'walk'
+                  : sim.hug > 0.2
+                    ? 'hug'
+                    : sim.npcBusy > 0.4 && sim.npcAct === 'phone'
+                      ? 'phone'
+                      : Math.abs(sim.shake) > 0.2
+                        ? 'shake'
+                        : Math.abs(sim.nod) > 0.2
+                          ? 'nod'
+                          : sim.npcTalk
+                            ? 'talk'
+                            : 'idle'
+            switchClip(nInst, clip)
+            nInst.mixer.update(dt)
+            applyGestureOverrides(nInst, {
+              bow: sim.bow,
+              hug: sim.hug,
+              nod: sim.nod,
+              shake: sim.shake,
+              wave: 0,
+              talk: sim.npcTalk,
+              t: sim.clock,
+            })
+          }
         }
       }
     }
@@ -389,41 +647,66 @@ export default function HumanCharacters({
       const showOld = sim.step !== 'idle' && sim.oldX > -12
       oldGroup.current.visible = showOld
       if (showOld) {
-        const oKey = `${sim.oldIndex}-${sim.oldProfile.id}`
+        const oKey = `${sim.oldIndex}-${sim.oldProfile.id}-${assetCount}`
         if (oldKeyRef.current !== oKey) {
           oldKeyRef.current = oKey
-          oldInstRef.current?.mixer.stopAllAction()
+          oldInstRef.current?.mixer?.stopAllAction()
           oldGroup.current.clear()
-          oldInstRef.current = null
-          const asset = resolveAsset(sim.oldProfile)
-          if (asset) {
-            const inst = buildCharacterInstance(asset, sim.oldProfile)
-            oldGroup.current.add(inst.root)
-            oldInstRef.current = inst
-          }
+          const inst = buildForProfile(sim.oldProfile)
+          oldGroup.current.add(inst.root)
+          oldInstRef.current = inst
         }
         const oInst = oldInstRef.current
         if (oInst) {
           oldGroup.current.position.set(sim.oldX, 0, -0.65 - sim.oldDeep * 0.8)
           oldGroup.current.rotation.y = -Math.PI / 2
-          switchClip(oInst, sim.oldSit > 0.5 ? 'sit' : sim.oldWalk > 0.2 ? 'walk' : 'idle')
-          oInst.mixer.update(dt)
+          if (oInst.procedural) {
+            animateProceduralRig(oInst.procedural, {
+              walk: sim.oldWalk,
+              sit: sim.oldSit,
+              phone: false,
+              bow: 0,
+              hug: 0,
+              nod: 0,
+              shake: 0,
+              wave: 0,
+              talk: false,
+              t: sim.clock,
+            })
+          } else if (oInst.mixer) {
+            switchClip(oInst, sim.oldSit > 0.5 ? 'sit' : sim.oldWalk > 0.2 ? 'walk' : 'idle')
+            oInst.mixer.update(dt)
+          }
         }
       }
     }
 
     // 4. Distant background passersby update
     passerInstances.forEach((item, idx) => {
-      if (!item) return
       const { def, inst } = item
       const span = 56
       const raw = def.x + def.speed * sim.clock - sim.worldOffset * 0.85
       const x = ((((raw + span / 2) % span) + span) % span) - span / 2
       inst.root.position.set(x, 0, def.z)
       inst.root.rotation.y = def.speed > 0 ? Math.PI / 2 : def.speed < 0 ? -Math.PI / 2 : idx % 2 ? Math.PI / 2 : -Math.PI / 2
-      const clip: ClipKey = def.act === 'sit' ? 'sit' : def.speed !== 0 ? 'walk' : def.mode === 'chat' ? 'talk' : 'idle'
-      switchClip(inst, clip)
-      inst.mixer.update(dt)
+      if (inst.procedural) {
+        animateProceduralRig(inst.procedural, {
+          walk: def.speed !== 0 ? 0.9 : 0,
+          sit: def.act === 'sit' ? 1 : 0,
+          phone: def.act === 'phone',
+          bow: 0,
+          hug: 0,
+          nod: 0,
+          shake: 0,
+          wave: 0,
+          talk: def.mode === 'chat',
+          t: sim.clock + idx * 0.9,
+        })
+      } else if (inst.mixer) {
+        const clip: ClipKey = def.act === 'sit' ? 'sit' : def.speed !== 0 ? 'walk' : def.mode === 'chat' ? 'talk' : 'idle'
+        switchClip(inst, clip)
+        inst.mixer.update(dt)
+      }
     })
   })
 
