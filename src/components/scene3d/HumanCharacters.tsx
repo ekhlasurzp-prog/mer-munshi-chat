@@ -66,8 +66,9 @@ function buildCharacterInstance(source: LoadedCharacter, profile: CharacterProfi
       mesh.castShadow = true
       mesh.receiveShadow = true
       if (mesh.material instanceof THREE.MeshStandardMaterial) {
-        mesh.material = mesh.material.clone()
-        mesh.material.envMapIntensity = 0.7
+        const mat = mesh.material.clone() as THREE.MeshStandardMaterial
+        mat.envMapIntensity = 0.7
+        mesh.material = mat
       }
     }
   })
