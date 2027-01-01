@@ -61,8 +61,8 @@ async function shrinkImage(file: File): Promise<{ blob: Blob; name: string; type
 const OFFLINE_MSG = 'Photos and voice notes need internet.'
 
 const COLS = 'id,conversation_id,sender_id,body,created_at,deleted_at,attachment_path,attachment_name,attachment_type'
-const EMOJIS = ['\u{1F44D}', '\u2764\uFE0F', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F64F}']
-const HEART = EMOJIS[1]
+const EMOJIS = ['\u{1F339}', '\u{1F44D}', '\u2764\uFE0F', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F64F}']
+const QUICK = EMOJIS[0] // the rose: added by double-tapping a message
 const MAX_IMAGE = 10 * 1024 * 1024 // 10 MB
 const MAX_VOICE_SECONDS = 30
 const LONG_TEXT = 300
@@ -734,7 +734,7 @@ export default function ChatShell() {
     if (m.attachment_path) await supabase.storage.from('attachments').remove([m.attachment_path])
   }
 
-  // Tap an emoji again to remove your reaction. Double-tap a message for a quick heart.
+  // Tap an emoji again to remove your reaction. Double-tap a message for a quick rose.
   async function react(m: Row, emoji: string) {
     if (!supabase || !me || m.deleted_at || m._pending) return
     const next = reactions[m.id]?.[me] === emoji ? '' : emoji
@@ -1122,7 +1122,7 @@ export default function ChatShell() {
                   return (
                     <div key={m.id} className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
                       <div onClick={() => !m.deleted_at && !m._pending && setSel(sel === m.id ? null : m.id)}
-                        onDoubleClick={() => f('reactions') && react(m, HEART)}
+                        onDoubleClick={() => f('reactions') && react(m, QUICK)}
                         className={`max-w-[80%] touch-manipulation px-4 py-2 ${mine ? 'bubble-mine' : 'bubble-other'}`}>
                         {m.deleted_at ? (
                           <p className="italic opacity-70">Message deleted</p>
