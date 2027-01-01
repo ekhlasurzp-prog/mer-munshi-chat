@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 
-// Deterministic pseudo-random generator for crisp repeatable PBR textures
 function mulberry32(seed: number) {
   let a = seed
   return () => {
@@ -45,11 +44,56 @@ export interface UrbanTextureSet {
   barkMap: THREE.CanvasTexture
   foliageMap: THREE.CanvasTexture
   cloudMap: THREE.CanvasTexture
+  skinMaleMap: THREE.CanvasTexture
+  skinFemaleMap: THREE.CanvasTexture
+  suitFabricMap: THREE.CanvasTexture
+  tieMap: THREE.CanvasTexture
+  abayaFrontMap: THREE.CanvasTexture
+  hijabMap: THREE.CanvasTexture
+  contactShadowMap: THREE.CanvasTexture
+  shopSigns: THREE.CanvasTexture[]
   dispose: () => void
 }
 
 let cachedSet: UrbanTextureSet | null = null
 let refCount = 0
+
+function makeSkinTexture(base: [number, number, number], r: () => number): THREE.CanvasTexture {
+  const [c, g] = makeCanvas(256, 256)
+  g.fillStyle = `rgb(${base[0]},${base[1]},${base[2]})`
+  g.fillRect(0, 0, 256, 256)
+  // Subtle natural subsurface warmth & pores (#28, #38)
+  for (let i = 0; i < 4000; i++) {
+    const x = r() * 256
+    const y = r() * 256
+    const d = Math.floor((r() - 0.5) * 14)
+    const warm = r() < 0.35 ? 6 : 0
+    g.fillStyle = `rgba(${Math.min(255, base[0] + d + warm)},${Math.max(0, base[1] + d)},${Math.max(0, base[2] + d - 2)},0.25)`
+    g.fillRect(x, y, 2, 2)
+  }
+  return toTexture(c, 1, 1, true)
+}
+
+function makeSignTexture(title: string, sub: string, bgHex: string, fgHex: string): THREE.CanvasTexture {
+  const [c, g] = makeCanvas(512, 128)
+  g.fillStyle = bgHex
+  g.fillRect(0, 0, 512, 128)
+  g.strokeStyle = fgHex
+  g.lineWidth = 4
+  g.strokeRect(8, 8, 496, 112)
+  g.fillStyle = fgHex
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.font = 'bold 42px "Noto Sans Bengali", Inter, sans-serif'
+  g.fillText(title, 256, 50)
+  g.font = '22px "Noto Sans Bengali", Inter, sans-serif'
+  g.globalAlpha = 0.85
+  g.fillText(sub, 256, 94)
+  const tex = toTexture(c, 1, 1, true)
+  tex.wrapS = THREE.ClampToEdgeWrapping
+  tex.wrapT = THREE.ClampToEdgeWrapping
+  return tex
+}
 
 export function acquireUrbanTextures(): UrbanTextureSet {
   refCount += 1
@@ -57,52 +101,82 @@ export function acquireUrbanTextures(): UrbanTextureSet {
 
   const r = mulberry32(4219)
 
-  // 1. Asphalt color + roughness + bump (with aggregate stone chips, tyre wear, subtle cracks)
+  // 1. Asphalt with aggregate stone, tyre tracks & subtle wet puddles (#45, #47)
   const [ac, ag] = makeCanvas(512, 512)
   const [arc, arg] = makeCanvas(512, 512)
   const [abc, abg] = makeCanvas(512, 512)
-  ag.fillStyle = '#3c3f45'
+  ag.fillStyle = '#383b42'
   ag.fillRect(0, 0, 512, 512)
-  arg.fillStyle = '#d4d4d4' // fairly rough asphalt
+  arg.fillStyle = '#d2d2d2'
   arg.fillRect(0, 0, 512, 512)
   abg.fillStyle = '#808080'
   abg.fillRect(0, 0, 512, 512)
 
-  for (let i = 0; i < 14000; i++) {
+  for (let i = 0; i < 15000; i++) {
     const x = r() * 512
     const y = r() * 512
     const sz = 0.7 + r() * 1.8
-    const shade = Math.floor(42 + r() * 44)
+    const shade = Math.floor(38 + r() * 44)
     ag.fillStyle = `rgb(${shade},${shade + 1},${shade + 4})`
     ag.fillRect(x, y, sz, sz)
     const bVal = Math.floor(105 + r() * 50)
     abg.fillStyle = `rgb(${bVal},${bVal},${bVal})`
     abg.fillRect(x, y, sz, sz)
   }
-  // Subtle longitudinal tyre tracks (smoother roughness)
   for (const ty of [150, 340]) {
     const grad = ag.createLinearGradient(0, ty - 28, 0, ty + 28)
     grad.addColorStop(0, 'rgba(18,20,24,0)')
-    grad.addColorStop(0.5, 'rgba(18,20,24,0.22)')
+    grad.addColorStop(0.5, 'rgba(18,20,24,0.24)')
     grad.addColorStop(1, 'rgba(18,20,24,0)')
     ag.fillStyle = grad
     ag.fillRect(0, ty - 28, 512, 56)
 
     const rGrad = arg.createLinearGradient(0, ty - 28, 0, ty + 28)
-    rGrad.addColorStop(0, 'rgba(140,140,140,0)')
-    rGrad.addColorStop(0.5, 'rgba(140,140,140,0.45)')
-    rGrad.addColorStop(1, 'rgba(140,140,140,0)')
+    rGrad.addColorStop(0, 'rgba(120,120,120,0)')
+    rGrad.addColorStop(0.5, 'rgba(120,120,120,0.45)')
+    rGrad.addColorStop(1, 'rgba(120,120,120,0)')
     arg.fillStyle = rGrad
     arg.fillRect(0, ty - 28, 512, 56)
   }
-  // Hairline asphalt cracks
+  // Glossy wet puddles along the street (#47)
+  for (const [px, py, prx, pry] of [
+    [130, 80, 62, 22],
+    [370, 95, 74, 24],
+    [250, 415, 58, 20],
+  ]) {
+    const pg = ag.createRadialGradient(px, py, 6, px, py, prx)
+    pg.addColorStop(0, 'rgba(18,22,28,0.48)')
+    pg.addColorStop(1, 'rgba(18,22,28,0)')
+    ag.save()
+    ag.translate(px, py)
+    ag.scale(1, pry / prx)
+    ag.translate(-px, -py)
+    ag.fillStyle = pg
+    ag.beginPath()
+    ag.arc(px, py, prx, 0, Math.PI * 2)
+    ag.fill()
+    ag.restore()
+
+    const rg = arg.createRadialGradient(px, py, 6, px, py, prx)
+    rg.addColorStop(0, 'rgba(22,22,22,0.92)') // smooth mirror-like wet puddle
+    rg.addColorStop(1, 'rgba(22,22,22,0)')
+    arg.save()
+    arg.translate(px, py)
+    arg.scale(1, pry / prx)
+    arg.translate(-px, -py)
+    arg.fillStyle = rg
+    arg.beginPath()
+    arg.arc(px, py, prx, 0, Math.PI * 2)
+    arg.fill()
+    arg.restore()
+  }
   for (let c = 0; c < 4; c++) {
     let cx = r() * 512
     let cy = r() * 512
-    ag.strokeStyle = 'rgba(16,17,20,0.55)'
-    ag.lineWidth = 1.1
-    abg.strokeStyle = 'rgb(40,40,40)'
-    abg.lineWidth = 1.4
+    ag.strokeStyle = 'rgba(14,15,18,0.58)'
+    ag.lineWidth = 1.2
+    abg.strokeStyle = 'rgb(36,36,36)'
+    abg.lineWidth = 1.5
     ag.beginPath()
     abg.beginPath()
     ag.moveTo(cx, cy)
@@ -127,7 +201,7 @@ export function acquireUrbanTextures(): UrbanTextureSet {
   const tile = 128
   for (let gx = 0; gx < 512; gx += tile) {
     for (let gy = 0; gy < 512; gy += tile) {
-      const tone = 172 + Math.floor((r() - 0.5) * 20)
+      const tone = 172 + Math.floor((r() - 0.5) * 22)
       sg.fillStyle = `rgb(${tone + 4},${tone},${tone - 8})`
       sg.fillRect(gx + 2, gy + 2, tile - 4, tile - 4)
       sg.strokeStyle = '#7e776c'
@@ -139,13 +213,11 @@ export function acquireUrbanTextures(): UrbanTextureSet {
     }
   }
   for (let i = 0; i < 4500; i++) {
-    const x = r() * 512
-    const y = r() * 512
     sg.fillStyle = r() < 0.5 ? 'rgba(70,60,48,0.12)' : 'rgba(255,250,240,0.14)'
-    sg.fillRect(x, y, 1.5, 1.5)
+    sg.fillRect(r() * 512, r() * 512, 1.5, 1.5)
   }
 
-  // 3. Yellow & dark-charcoal painted urban curb
+  // 3. Curb
   const [cc, cg] = makeCanvas(256, 64)
   cg.fillStyle = '#c9a64d'
   cg.fillRect(0, 0, 128, 64)
@@ -156,7 +228,7 @@ export function acquireUrbanTextures(): UrbanTextureSet {
     cg.fillRect(r() * 256, r() * 64, 2, 2)
   }
 
-  // 4. Brick building facade
+  // 4. Brick facade
   const [bc, bg] = makeCanvas(256, 256)
   const [bbc, bbg] = makeCanvas(256, 256)
   bg.fillStyle = '#8d8479'
@@ -178,7 +250,7 @@ export function acquireUrbanTextures(): UrbanTextureSet {
     }
   }
 
-  // 5. Cut limestone facade
+  // 5. Cut stone
   const [stc, stg] = makeCanvas(256, 256)
   stg.fillStyle = '#9a9080'
   stg.fillRect(0, 0, 256, 256)
@@ -193,7 +265,7 @@ export function acquireUrbanTextures(): UrbanTextureSet {
     }
   }
 
-  // 6. Plaster concrete texture
+  // 6. Plaster concrete
   const [pc, pg] = makeCanvas(256, 256)
   pg.fillStyle = '#d8d2c7'
   pg.fillRect(0, 0, 256, 256)
@@ -202,18 +274,16 @@ export function acquireUrbanTextures(): UrbanTextureSet {
     pg.fillRect(r() * 256, r() * 256, 2, 2)
   }
 
-  // 7. Tree bark texture
+  // 7. Bark
   const [bkc, bkg] = makeCanvas(128, 256)
   bkg.fillStyle = '#533b2b'
   bkg.fillRect(0, 0, 128, 256)
   for (let i = 0; i < 160; i++) {
-    const x = r() * 128
-    const y = r() * 256
     bkg.fillStyle = r() < 0.6 ? '#3a271b' : '#6c503b'
-    bkg.fillRect(x, y, 2 + r() * 3, 18 + r() * 40)
+    bkg.fillRect(r() * 128, r() * 256, 2 + r() * 3, 18 + r() * 40)
   }
 
-  // 8. Leaf cluster alpha + natural shading texture for realistic canopy cards
+  // 8. Leaf cluster
   const [fc, fg] = makeCanvas(256, 256)
   fg.clearRect(0, 0, 256, 256)
   for (let i = 0; i < 240; i++) {
@@ -235,7 +305,7 @@ export function acquireUrbanTextures(): UrbanTextureSet {
     fg.restore()
   }
 
-  // 9. Soft sunlit volumetric-look cloud sprite
+  // 9. Cloud sprite
   const [clc, clg] = makeCanvas(256, 128)
   clg.clearRect(0, 0, 256, 128)
   for (let i = 0; i < 26; i++) {
@@ -251,6 +321,68 @@ export function acquireUrbanTextures(): UrbanTextureSet {
     clg.arc(cx, cy, rad, 0, Math.PI * 2)
     clg.fill()
   }
+
+  // 10. Suit fabric weave + silver-grey silk tie (Male Photo 1)
+  const [sfc, sfg] = makeCanvas(128, 128)
+  sfg.fillStyle = '#1b1d24'
+  sfg.fillRect(0, 0, 128, 128)
+  for (let y = 0; y < 128; y += 2) {
+    for (let x = 0; x < 128; x += 2) {
+      const v = 26 + (((x + y) % 4 === 0 ? 5 : 0) + Math.floor(r() * 6))
+      sfg.fillStyle = `rgb(${v},${v + 2},${v + 7})`
+      sfg.fillRect(x, y, 2, 2)
+    }
+  }
+
+  const [tc, tg] = makeCanvas(128, 128)
+  tg.fillStyle = '#9aa1ae'
+  tg.fillRect(0, 0, 128, 128)
+  for (let y = 0; y < 128; y += 3) {
+    for (let x = 0; x < 128; x += 3) {
+      const diag = (x + y) % 6 === 0
+      tg.fillStyle = diag ? '#bcc3d0' : '#7d8593'
+      tg.fillRect(x, y, 2, 2)
+    }
+  }
+
+  // 11. Forest-green abaya with twin vertical cream embroidered lace strips (Female Photo 2)
+  const [abc2, abg2] = makeCanvas(512, 512)
+  abg2.fillStyle = '#0f4638'
+  abg2.fillRect(0, 0, 512, 512)
+  for (let i = 0; i < 6500; i++) {
+    abg2.fillStyle = r() < 0.5 ? 'rgba(28,100,82,0.18)' : 'rgba(6,36,28,0.22)'
+    abg2.fillRect(r() * 512, r() * 512, 2, 2)
+  }
+  // Twin vertical cream/beige floral-lace strips on front center of cylinder UV (x ≈ 128 is front in Three.js cylinder/cone!)
+  // Wait: In Three.js CylinderGeometry/ConeGeometry, theta=0 starts at +Z (Wait: x = sin(theta), z = cos(theta), so u=0 is +Z, wait: u=0.5 is -Z, u=0 / u=1 is +Z!)
+  // Let's draw strips on the front panel at u ≈ 0.0 / 1.0 AND u ≈ 0.5? Better: we will place a dedicated front-panel strip or set cylinder rotation so u=0.5 faces +Z!
+  // With cylinder.rotation.y = Math.PI, u=0.5 (x=256) faces straight forward (+Z)!
+  for (const sx of [234, 278]) {
+    abg2.fillStyle = '#dfd0bc'
+    abg2.fillRect(sx - 6, 0, 12, 512)
+    abg2.fillStyle = '#b9a38b'
+    for (let y = 4; y < 512; y += 12) {
+      abg2.fillRect(sx - 4, y, 8, 5)
+    }
+  }
+
+  // 12. Mauve / dusty-pink hijab weave (Female Photo 2)
+  const [hc, hg] = makeCanvas(256, 256)
+  hg.fillStyle = '#cfa3ba'
+  hg.fillRect(0, 0, 256, 256)
+  for (let y = 0; y < 256; y += 2) {
+    hg.fillStyle = y % 4 === 0 ? 'rgba(255,240,248,0.08)' : 'rgba(130,85,112,0.09)'
+    hg.fillRect(0, y, 256, 1)
+  }
+
+  // 13. Soft contact shadow disc (#2, #5)
+  const [csc, csg] = makeCanvas(128, 128)
+  const cgrad = csg.createRadialGradient(64, 64, 4, 64, 64, 60)
+  cgrad.addColorStop(0, 'rgba(15,20,30,0.48)')
+  cgrad.addColorStop(0.55, 'rgba(15,20,30,0.22)')
+  cgrad.addColorStop(1, 'rgba(15,20,30,0)')
+  csg.fillStyle = cgrad
+  csg.fillRect(0, 0, 128, 128)
 
   const asphaltMap = toTexture(ac, 14, 2, true)
   const asphaltRoughness = toTexture(arc, 14, 2, false)
@@ -270,6 +402,23 @@ export function acquireUrbanTextures(): UrbanTextureSet {
   cloudMap.wrapS = THREE.ClampToEdgeWrapping
   cloudMap.wrapT = THREE.ClampToEdgeWrapping
 
+  const skinMaleMap = makeSkinTexture([184, 124, 86], r)
+  const skinFemaleMap = makeSkinTexture([208, 160, 128], r)
+  const suitFabricMap = toTexture(sfc, 2, 2, true)
+  const tieMap = toTexture(tc, 2, 4, true)
+  const abayaFrontMap = toTexture(abc2, 1, 1, true)
+  const hijabMap = toTexture(hc, 2, 2, true)
+  const contactShadowMap = toTexture(csc, 1, 1, true)
+  contactShadowMap.wrapS = THREE.ClampToEdgeWrapping
+  contactShadowMap.wrapT = THREE.ClampToEdgeWrapping
+
+  const shopSigns = [
+    makeSignTexture('বই ও স্টেশনারি', 'বই, খাতা ও কলম পাওয়া যায়', '#1e4273', '#f7f2dc'),
+    makeSignTexture('চা-নাশতা কর্নার', 'তাজা চা ও বিস্কুট', '#7a2c24', '#fff5e0'),
+    makeSignTexture('ঢাকা ফ্যাশন হাউজ', 'পোশাক ও প্রসাধনী', '#1b5748', '#f5efe2'),
+    makeSignTexture('জনতা মেডিকেল হল', 'ওষুধ ও স্বাস্থ্যসেবা', '#2b4f8c', '#ffffff'),
+  ]
+
   cachedSet = {
     asphaltMap,
     asphaltRoughness,
@@ -284,11 +433,20 @@ export function acquireUrbanTextures(): UrbanTextureSet {
     barkMap,
     foliageMap,
     cloudMap,
+    skinMaleMap,
+    skinFemaleMap,
+    suitFabricMap,
+    tieMap,
+    abayaFrontMap,
+    hijabMap,
+    contactShadowMap,
+    shopSigns,
     dispose: () => {
       refCount -= 1
       if (refCount > 0 || !cachedSet) return
       Object.values(cachedSet).forEach((v) => {
         if (v instanceof THREE.Texture) v.dispose()
+        else if (Array.isArray(v)) v.forEach((t) => t instanceof THREE.Texture && t.dispose())
       })
       cachedSet = null
     },

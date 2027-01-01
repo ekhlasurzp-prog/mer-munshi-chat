@@ -1,6 +1,6 @@
 import '@react-three/fiber'
-import { useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { type MutableRefObject, useEffect, useMemo, useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { UrbanTextureSet } from './proceduralTextures'
 import type { SimSnapshot } from './types'
@@ -19,15 +19,15 @@ varying vec3 vWorldDir;
 uniform vec3 uSunDir;
 void main() {
   float h = clamp(vWorldDir.y, -0.1, 1.0);
-  vec3 zenith = vec3(0.24, 0.49, 0.80);
+  vec3 zenith = vec3(0.22, 0.47, 0.78);
   vec3 mid = vec3(0.56, 0.74, 0.91);
-  vec3 horizon = vec3(0.89, 0.87, 0.82);
+  vec3 horizon = vec3(0.90, 0.87, 0.81);
   vec3 col = mix(horizon, mid, smoothstep(0.0, 0.28, h));
   col = mix(col, zenith, smoothstep(0.22, 0.85, h));
 
   float sunAmt = max(dot(normalize(vWorldDir), normalize(uSunDir)), 0.0);
-  col += vec3(1.0, 0.93, 0.78) * pow(sunAmt, 14.0) * 0.35;
-  col += vec3(1.0, 0.98, 0.90) * pow(sunAmt, 220.0) * 0.85;
+  col += vec3(1.0, 0.92, 0.75) * pow(sunAmt, 12.0) * 0.38;
+  col += vec3(1.0, 0.98, 0.90) * pow(sunAmt, 200.0) * 0.85;
   gl_FragColor = vec4(col, 1.0);
 }
 `
@@ -45,8 +45,9 @@ export default function SkyAndAtmosphere({
   simRef,
 }: {
   textures: UrbanTextureSet
-  simRef: React.MutableRefObject<SimSnapshot>
+  simRef: MutableRefObject<SimSnapshot>
 }) {
+  const { gl, scene } = useThree()
   const cloudRefs = useRef<(THREE.Mesh | null)[]>([])
   const sunDir = useMemo(() => new THREE.Vector3(24, 19, -28).normalize(), [])
 
@@ -62,6 +63,36 @@ export default function SkyAndAtmosphere({
     [sunDir]
   )
 
+  // Prompt #7: Environment map built from the sky & ground for realistic skin, eye, glass & puddle reflections
+  useEffect(() => {
+    const pmrem = new THREE.PMREMGenerator(gl)
+    pmrem.compileEquirectangularShader()
+    const envScene = new THREE.Scene()
+
+    const skyGeo = new THREE.SphereGeometry(40, 16, 12)
+    const envSky = new THREE.Mesh(skyGeo, skyMat)
+    envScene.add(envSky)
+
+    const groundGeo = new THREE.PlaneGeometry(80, 80)
+    const groundMat = new THREE.MeshBasicMaterial({ color: '#8f8472' })
+    const ground = new THREE.Mesh(groundGeo, groundMat)
+    ground.rotation.x = -Math.PI / 2
+    ground.position.y = -2
+    envScene.add(ground)
+
+    const rt = pmrem.fromScene(envScene, 0.04)
+    scene.environment = rt.texture
+
+    return () => {
+      scene.environment = null
+      rt.dispose()
+      pmrem.dispose()
+      skyGeo.dispose()
+      groundGeo.dispose()
+      groundMat.dispose()
+    }
+  }, [gl, scene, skyMat])
+
   useFrame(() => {
     const t = simRef.current.clock
     const far = simRef.current.worldOffset
@@ -76,21 +107,21 @@ export default function SkyAndAtmosphere({
 
   return (
     <>
-      <fog attach="fog" args={['#dce3ec', 42, 240]} />
+      <fog attach="fog" args={['#e3dfd5', 38, 220]} />
       <mesh material={skyMat} frustumCulled={false}>
         <sphereGeometry args={[320, 24, 16]} />
       </mesh>
 
-      {/* Natural outdoor lighting: warm afternoon sun + cool sky fill */}
-      <hemisphereLight args={['#a9ccf2', '#8a7e6e', 0.85]} />
+      {/* Warm afternoon sun + sky fill light (#1, #2, #3) */}
+      <hemisphereLight args={['#a9ccf2', '#8f806e', 0.85]} />
       <directionalLight
         position={[18, 22, 12]}
-        intensity={2.15}
-        color="#fff3dc"
+        intensity={2.2}
+        color="#fff2d9"
         castShadow
         shadow-mapSize-width={1024}
         shadow-mapSize-height={1024}
-        shadow-bias={-0.0005}
+        shadow-bias={-0.0004}
         shadow-camera-left={-9}
         shadow-camera-right={9}
         shadow-camera-top={8}
@@ -98,9 +129,8 @@ export default function SkyAndAtmosphere({
         shadow-camera-near={2}
         shadow-camera-far={48}
       />
-      <directionalLight position={[-12, 8, -10]} intensity={0.45} color="#b7d2f5" />
+      <directionalLight position={[-12, 8, -10]} intensity={0.48} color="#b7d2f5" />
 
-      {/* Drifting volumetric-style cloud layers */}
       {CLOUDS.map((c, i) => (
         <mesh
           key={i}

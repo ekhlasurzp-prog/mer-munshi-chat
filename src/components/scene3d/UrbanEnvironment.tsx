@@ -1,11 +1,11 @@
 import '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { type MutableRefObject, useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { UrbanTextureSet } from './proceduralTextures'
 import type { SimSnapshot } from './types'
 
-const BLOCK_SPAN = 48 // meters per repeating street block
+const BLOCK_SPAN = 48
 
 interface BuildingSpec {
   x: number
@@ -14,24 +14,27 @@ interface BuildingSpec {
   d: number
   kind: 'brick' | 'stone' | 'plaster' | 'glass'
   awning: string
+  balcony: boolean
+  signIdx: number
 }
 
 const BUILDINGS: BuildingSpec[] = [
-  { x: -20, w: 7.4, h: 11.5, d: 6.5, kind: 'brick', awning: '#c9463d' },
-  { x: -12.2, w: 6.8, h: 14.2, d: 7.0, kind: 'stone', awning: '#2f7d5f' },
-  { x: -4.8, w: 7.2, h: 17.5, d: 6.8, kind: 'glass', awning: '#2d5fae' },
-  { x: 2.8, w: 6.9, h: 12.6, d: 6.6, kind: 'plaster', awning: '#c98a2b' },
-  { x: 10.2, w: 7.6, h: 15.0, d: 7.2, kind: 'brick', awning: '#2f7d5f' },
-  { x: 18.2, w: 7.0, h: 13.4, d: 6.4, kind: 'stone', awning: '#c9463d' },
+  { x: -20, w: 7.4, h: 11.5, d: 6.5, kind: 'brick', awning: '#c9463d', balcony: true, signIdx: 0 },
+  { x: -12.2, w: 6.8, h: 14.2, d: 7.0, kind: 'stone', awning: '#2f7d5f', balcony: false, signIdx: 1 },
+  { x: -4.8, w: 7.2, h: 17.5, d: 6.8, kind: 'glass', awning: '#2d5fae', balcony: false, signIdx: 2 },
+  { x: 2.8, w: 6.9, h: 12.6, d: 6.6, kind: 'plaster', awning: '#c98a2b', balcony: true, signIdx: 3 },
+  { x: 10.2, w: 7.6, h: 15.0, d: 7.2, kind: 'brick', awning: '#2f7d5f', balcony: true, signIdx: 0 },
+  { x: 18.2, w: 7.0, h: 13.4, d: 6.4, kind: 'stone', awning: '#c9463d', balcony: false, signIdx: 1 },
 ]
 
 function Building({ spec, textures }: { spec: BuildingSpec; textures: UrbanTextureSet }) {
   const wallMap =
     spec.kind === 'brick' ? textures.brickMap : spec.kind === 'stone' ? textures.stoneMap : textures.plasterMap
 
-  const rows = Math.floor((spec.h - 4.2) / 2.6)
+  const rows = Math.floor((spec.h - 4.4) / 2.6)
   const cols = Math.max(2, Math.floor((spec.w - 1.2) / 1.85))
   const zFront = -3.4
+  const signTex = textures.shopSigns[spec.signIdx % textures.shopSigns.length]
 
   return (
     <group position={[spec.x, 0, zFront - spec.d / 2]}>
@@ -39,7 +42,7 @@ function Building({ spec, textures }: { spec: BuildingSpec; textures: UrbanTextu
       <mesh position={[0, spec.h / 2, 0]} castShadow receiveShadow>
         <boxGeometry args={[spec.w, spec.h, spec.d]} />
         {spec.kind === 'glass' ? (
-          <meshStandardMaterial color="#4e79a8" roughness={0.14} metalness={0.65} />
+          <meshStandardMaterial color="#4e79a8" roughness={0.14} metalness={0.68} />
         ) : (
           <meshStandardMaterial
             map={wallMap}
@@ -51,38 +54,55 @@ function Building({ spec, textures }: { spec: BuildingSpec; textures: UrbanTextu
         )}
       </mesh>
 
-      {/* Roof cornice */}
+      {/* Roof cornice + rooftop water tank & AC units (#55, #58, #64) */}
       <mesh position={[0, spec.h + 0.18, 0]} castShadow>
         <boxGeometry args={[spec.w + 0.25, 0.36, spec.d + 0.25]} />
         <meshStandardMaterial color="#cfc7b6" roughness={0.75} />
       </mesh>
+      <mesh position={[-spec.w * 0.22, spec.h + 0.92, 0.6]} castShadow>
+        <cylinderGeometry args={[0.55, 0.55, 1.15, 12]} />
+        <meshStandardMaterial color={spec.signIdx % 2 === 0 ? '#185994' : '#24272c'} roughness={0.45} />
+      </mesh>
+      <mesh position={[spec.w * 0.22, spec.h + 0.58, 0.9]} castShadow>
+        <boxGeometry args={[0.9, 0.55, 0.45]} />
+        <meshStandardMaterial color="#dcdad2" roughness={0.65} />
+      </mesh>
 
-      {/* Ground-floor storefront with glass + awning */}
+      {/* Ground-floor storefront with glowing warm interior + glass + Bengali sign (#9, #56, #57) */}
       <mesh position={[0, 1.65, spec.d / 2 + 0.02]} receiveShadow>
         <boxGeometry args={[spec.w - 0.3, 3.3, 0.08]} />
         <meshStandardMaterial color="#3c3029" roughness={0.8} />
       </mesh>
       <mesh position={[-0.55, 1.45, spec.d / 2 + 0.07]}>
         <planeGeometry args={[spec.w - 2.1, 2.2]} />
-        <meshStandardMaterial color="#6089b8" roughness={0.12} metalness={0.55} />
+        <meshStandardMaterial color="#6d8fb4" emissive="#4d3d28" emissiveIntensity={0.22} roughness={0.12} metalness={0.55} />
       </mesh>
-      {/* Door */}
       <mesh position={[spec.w / 2 - 0.9, 1.25, spec.d / 2 + 0.07]}>
         <planeGeometry args={[1.05, 2.4]} />
         <meshStandardMaterial color="#6b4b32" roughness={0.6} />
       </mesh>
+      {/* Readable Bengali shop signboard (#57) */}
+      <mesh position={[0, 3.45, spec.d / 2 + 0.16]} castShadow>
+        <boxGeometry args={[spec.w - 1.1, 0.72, 0.12]} />
+        <meshStandardMaterial color="#2b303a" roughness={0.7} />
+      </mesh>
+      <mesh position={[0, 3.45, spec.d / 2 + 0.23]}>
+        <planeGeometry args={[spec.w - 1.22, 0.62]} />
+        <meshStandardMaterial map={signTex} roughness={0.5} />
+      </mesh>
       {/* Awning */}
-      <mesh position={[0, 2.95, spec.d / 2 + 0.42]} rotation={[0.38, 0, 0]} castShadow>
+      <mesh position={[0, 2.88, spec.d / 2 + 0.42]} rotation={[0.38, 0, 0]} castShadow>
         <boxGeometry args={[spec.w - 0.15, 0.12, 0.92]} />
         <meshStandardMaterial color={spec.awning} roughness={0.75} />
       </mesh>
 
-      {/* Upper architectural windows */}
+      {/* Upper windows + balconies (#55) */}
       {spec.kind !== 'glass' &&
         Array.from({ length: rows }).map((_, r) =>
           Array.from({ length: cols }).map((__, c) => {
             const wx = -spec.w / 2 + 1.0 + c * ((spec.w - 2.0) / Math.max(1, cols - 1))
-            const wy = 4.5 + r * 2.5
+            const wy = 4.65 + r * 2.5
+            const hasBalc = spec.balcony && c === 1 && r % 2 === 0
             return (
               <group key={`${r}-${c}`} position={[wx, wy, spec.d / 2 + 0.03]}>
                 <mesh>
@@ -91,12 +111,30 @@ function Building({ spec, textures }: { spec: BuildingSpec; textures: UrbanTextu
                 </mesh>
                 <mesh position={[0, 0, 0.035]}>
                   <planeGeometry args={[0.84, 1.12]} />
-                  <meshStandardMaterial color="#4b79ad" roughness={0.12} metalness={0.55} />
+                  <meshStandardMaterial color="#4b79ad" roughness={0.1} metalness={0.62} />
                 </mesh>
                 <mesh position={[0, -0.7, 0.08]}>
                   <boxGeometry args={[1.14, 0.08, 0.16]} />
                   <meshStandardMaterial color="#cfc7b6" roughness={0.8} />
                 </mesh>
+                {hasBalc && (
+                  <group position={[0, -0.68, 0.42]}>
+                    <mesh castShadow receiveShadow>
+                      <boxGeometry args={[1.38, 0.1, 0.72]} />
+                      <meshStandardMaterial color="#cfc7b6" roughness={0.82} />
+                    </mesh>
+                    <mesh position={[0, 0.42, 0.34]}>
+                      <boxGeometry args={[1.38, 0.06, 0.05]} />
+                      <meshStandardMaterial color="#2e3440" metalness={0.5} roughness={0.5} />
+                    </mesh>
+                    {[-0.62, -0.22, 0.22, 0.62].map((bx) => (
+                      <mesh key={bx} position={[bx, 0.21, 0.34]}>
+                        <boxGeometry args={[0.04, 0.42, 0.04]} />
+                        <meshStandardMaterial color="#2e3440" metalness={0.5} roughness={0.5} />
+                      </mesh>
+                    ))}
+                  </group>
+                )}
               </group>
             )
           })
@@ -105,9 +143,13 @@ function Building({ spec, textures }: { spec: BuildingSpec; textures: UrbanTextu
   )
 }
 
-function StreetLamp({ x }: { x: number }) {
+function StreetLamp({ x, textures }: { x: number; textures: UrbanTextureSet }) {
   return (
     <group position={[x, 0, 0.62]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 0]}>
+        <planeGeometry args={[0.6, 0.6]} />
+        <meshBasicMaterial map={textures.contactShadowMap} transparent opacity={0.55} depthWrite={false} />
+      </mesh>
       <mesh position={[0, 2.6, 0]} castShadow>
         <cylinderGeometry args={[0.045, 0.07, 5.2, 10]} />
         <meshStandardMaterial color="#343b4d" metalness={0.6} roughness={0.45} />
@@ -124,17 +166,44 @@ function StreetLamp({ x }: { x: number }) {
   )
 }
 
-function ParkBench({ x, z }: { x: number; z: number }) {
+function OverheadWires() {
+  const geo = useMemo(() => {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-14, 4.9, 0.62),
+      new THREE.Vector3(-5, 4.35, 0.62),
+      new THREE.Vector3(4, 4.9, 0.62),
+      new THREE.Vector3(12, 4.4, 0.62),
+      new THREE.Vector3(20, 4.9, 0.62),
+    ])
+    return new THREE.TubeGeometry(curve, 24, 0.016, 4, false)
+  }, [])
+  useEffect(() => () => geo.dispose(), [geo])
+
+  return (
+    <group>
+      <mesh geometry={geo}>
+        <meshStandardMaterial color="#1f2229" roughness={0.7} />
+      </mesh>
+      <mesh geometry={geo} position={[0, -0.14, 0.06]}>
+        <meshStandardMaterial color="#252830" roughness={0.7} />
+      </mesh>
+    </group>
+  )
+}
+
+function ParkBench({ x, z, textures }: { x: number; z: number; textures: UrbanTextureSet }) {
   return (
     <group position={[x, 0, z]}>
-      {/* Metal legs */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 0]}>
+        <planeGeometry args={[1.65, 0.72]} />
+        <meshBasicMaterial map={textures.contactShadowMap} transparent opacity={0.5} depthWrite={false} />
+      </mesh>
       {[-0.55, 0.55].map((lx) => (
         <mesh key={lx} position={[lx, 0.24, 0]} castShadow>
           <boxGeometry args={[0.06, 0.48, 0.48]} />
           <meshStandardMaterial color="#2c3038" metalness={0.5} roughness={0.5} />
         </mesh>
       ))}
-      {/* Wooden seat & backrest */}
       <mesh position={[0, 0.46, 0.02]} castShadow receiveShadow>
         <boxGeometry args={[1.45, 0.06, 0.46]} />
         <meshStandardMaterial color="#8a5a34" roughness={0.78} />
@@ -147,12 +216,11 @@ function ParkBench({ x, z }: { x: number; z: number }) {
   )
 }
 
-// Distant 100–300m skyline silhouettes via single InstancedMesh (1 draw call)
 function DistantSkyline() {
   const meshRef = useRef<THREE.InstancedMesh>(null)
   const count = 36
-
   const dummy = useMemo(() => new THREE.Object3D(), [])
+
   useEffect(() => {
     const inst = meshRef.current
     if (!inst) return
@@ -173,7 +241,7 @@ function DistantSkyline() {
   return (
     <instancedMesh ref={meshRef} args={[undefined, undefined, count]}>
       <boxGeometry args={[1, 1, 1]} />
-      <meshStandardMaterial color="#9fb3ce" roughness={0.95} metalness={0.05} />
+      <meshStandardMaterial color="#a6b6cc" roughness={0.95} metalness={0.05} />
     </instancedMesh>
   )
 }
@@ -183,7 +251,7 @@ export default function UrbanEnvironment({
   simRef,
 }: {
   textures: UrbanTextureSet
-  simRef: React.MutableRefObject<SimSnapshot>
+  simRef: MutableRefObject<SimSnapshot>
 }) {
   const scrollRef = useRef<THREE.Group>(null)
 
@@ -197,7 +265,7 @@ export default function UrbanEnvironment({
     <>
       <DistantSkyline />
 
-      {/* Continuous road & sidewalk ground planes extending well beyond camera */}
+      {/* Road with wet puddles (#45, #47) */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 4.6]} receiveShadow>
         <planeGeometry args={[180, 7.6]} />
         <meshStandardMaterial
@@ -205,8 +273,8 @@ export default function UrbanEnvironment({
           roughnessMap={textures.asphaltRoughness}
           bumpMap={textures.asphaltBump}
           bumpScale={0.025}
-          roughness={0.85}
-          metalness={0.04}
+          roughness={0.88}
+          metalness={0.06}
         />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, -1.3]} receiveShadow>
@@ -218,17 +286,14 @@ export default function UrbanEnvironment({
           roughness={0.9}
         />
       </mesh>
-      {/* Painted concrete curb */}
       <mesh position={[0, 0.03, 0.82]} receiveShadow castShadow>
         <boxGeometry args={[180, 0.1, 0.22]} />
         <meshStandardMaterial map={textures.curbMap} roughness={0.82} />
       </mesh>
 
-      {/* Scrolling street blocks (3 seamless copies cover [-48m..+96m]) */}
       <group ref={scrollRef}>
         {[-BLOCK_SPAN, 0, BLOCK_SPAN].map((chunkX) => (
           <group key={chunkX} position={[chunkX, 0, 0]}>
-            {/* Dashed white road lane markings */}
             {[-18, -9, 0, 9, 18].map((dx) => (
               <mesh key={dx} rotation={[-Math.PI / 2, 0, 0]} position={[dx, -0.008, 4.4]}>
                 <planeGeometry args={[4.2, 0.16]} />
@@ -236,17 +301,24 @@ export default function UrbanEnvironment({
               </mesh>
             ))}
 
-            {/* Background buildings (25–80m / mid-ground corridor) */}
+            {/* Roadside storm drains (#48) */}
+            {[-10, 8].map((dx) => (
+              <mesh key={`dr-${dx}`} rotation={[-Math.PI / 2, 0, 0]} position={[dx, -0.009, 1.1]}>
+                <planeGeometry args={[0.72, 0.36]} />
+                <meshStandardMaterial color="#252830" metalness={0.6} roughness={0.5} />
+              </mesh>
+            ))}
+
             {BUILDINGS.map((b, i) => (
               <Building key={`${chunkX}-${i}`} spec={b} textures={textures} />
             ))}
 
-            {/* Street lamps & sidewalk benches */}
-            <StreetLamp x={-14} />
-            <StreetLamp x={4} />
-            <StreetLamp x={20} />
-            <ParkBench x={-6.5} z={-2.5} />
-            <ParkBench x={12.5} z={-2.5} />
+            <StreetLamp x={-14} textures={textures} />
+            <StreetLamp x={4} textures={textures} />
+            <StreetLamp x={20} textures={textures} />
+            <OverheadWires />
+            <ParkBench x={-6.5} z={-2.5} textures={textures} />
+            <ParkBench x={12.5} z={-2.5} textures={textures} />
           </group>
         ))}
       </group>
