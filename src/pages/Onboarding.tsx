@@ -1,8 +1,9 @@
 import { ChangeEvent, useEffect, useState } from 'react'
 import AuthShell from '../components/AuthShell'
 import DetailsFields from '../components/DetailsFields'
+import GenderPicker from '../components/GenderPicker'
 import Notice from '../components/Notice'
-import { Details, EMPTY, saveDetails } from '../lib/profile'
+import { Details, EMPTY, Gender, saveDetails, saveGender } from '../lib/profile'
 import { supabase } from '../lib/supabase'
 
 const VALID = /^[a-z0-9_]{3,20}$/
@@ -21,6 +22,7 @@ export default function Onboarding() {
   const [uid, setUid] = useState('')
   const [details, setDetails] = useState<Details>(EMPTY)
   const [name, setName] = useState('')
+  const [gender, setGender] = useState<Gender | null>(null)
   const [photo, setPhoto] = useState<Blob | null>(null)
   const [preview, setPreview] = useState('')
   const [agree, setAgree] = useState(false)
@@ -51,11 +53,14 @@ export default function Onboarding() {
     } catch { setMsg('Please choose an image.') }
   }
 
-  const ok = Boolean(uid) && details.display_name.trim().length > 0 && VALID.test(name) && agree
+  const ok = Boolean(uid) && details.display_name.trim().length > 0 && VALID.test(name) && gender !== null && agree
 
   async function save() {
     if (!supabase || !ok) return
     setBusy(true); setMsg('')
+    // first, so that no account is made without it
+    const noGender = await saveGender(uid, gender!)
+    if (noGender) { setBusy(false); setMsg(noGender.message); return }
     const { error } = await supabase.from('profiles').insert({ id: uid, username: name })
     if (error) {
       setBusy(false)
@@ -80,6 +85,7 @@ export default function Onboarding() {
         <input type="file" accept="image/*" className="hidden" onChange={pick} />
       </label>
       <div className="mt-5"><DetailsFields value={details} onChange={setDetails} /></div>
+      <div className="mt-4 text-left"><GenderPicker value={gender} onChange={setGender} /></div>
       <label className="mt-4 block text-left text-sm">Username <span className="block text-xs text-[#3566c4]">ইউজারনেম দিলে বন্ধু আপনাকে খুঁজে চ্যাট করতে পারবে।</span>
         <input className="field mt-1" value={name} autoCapitalize="none" autoCorrect="off" maxLength={20}
           onChange={(e) => setName(e.target.value.toLowerCase())} placeholder="e.g. night_owl_42" />

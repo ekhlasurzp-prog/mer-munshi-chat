@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import Avatar from '../components/Avatar'
+import GenderPicker from '../components/GenderPicker'
 import Notice from '../components/Notice'
 import WalkScene from '../components/WalkScene'
 import { usePresence } from '../lib/presence'
-import { Details, getDetails } from '../lib/profile'
+import { Details, Gender, getDetails, getGender, saveGender } from '../lib/profile'
 import { supabase } from '../lib/supabase'
 
 // Random one-to-one chat. Nothing is saved on the phone; leaving deletes the chat on the server.
-type Peer = { chat_id: string; peer_id: string; peer_name: string; peer_avatar: string | null }
+type Peer = { chat_id: string; peer_id: string; peer_name: string; peer_avatar: string | null; peer_gender?: Gender }
+type Want = Gender | 'any'
+const WANTS = [['f', 'মহিলা খুঁজুন'], ['m', 'পুরুষ খুঁজুন'], ['any', 'উভয়']] as const
+const savedWant = (): Want => { try { const w = localStorage.getItem('sj-want'); return w === 'm' || w === 'f' ? w : 'any' } catch { return 'any' } }
 type Line = { id: number; mine: boolean; body: string; image_path: string | null }
 type Person = { id: string; username: string; avatar: string | null }
 
@@ -30,6 +34,9 @@ async function shrink(file: File): Promise<string> {
 
 export default function Random() {
   const [me, setMe] = useState('')
+  const [gender, setGender] = useState<Gender | null | undefined>(undefined) // null: not chosen yet
+  const [choice, setChoice] = useState<Gender | null>(null)
+  const [want, setWant] = useState<Want>(savedWant)
   const [searching, setSearching] = useState(false)
   const [met, setMet] = useState<Peer | null>(null) // found, while the hug is playing
   const [peer, setPeer] = useState<Peer | null>(null)
@@ -54,8 +61,10 @@ export default function Random() {
   useEffect(() => {
     if (!supabase) return
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) setMe(data.session.user.id)
-      else window.location.replace('#/login')
+      if (!data.session) { window.location.replace('#/login'); return }
+      const uid = data.session.user.id
+      setMe(uid)
+      getGender(uid).then(setGender).catch((e) => setErr(e.message))
     })
     purge()
     // Leaving this page leaves the chat
@@ -78,7 +87,7 @@ export default function Random() {
     let stop = false
     let t: number | undefined
     const go = async () => {
-      const { data, error } = await supabase!.rpc('random_next')
+      const { data, error } = await supabase!.rpc('random_next', { want })
       if (stop) {
         // Found someone after "Cancel" or after leaving the page
         if (data?.chat_id) supabase!.rpc('random_leave', { cid: data.chat_id }).then(() => purge())
@@ -103,7 +112,7 @@ export default function Random() {
   const openMet = () => { if (met && chatRef.current === met.chat_id) { setPeer(met); setMet(null) } }
   useEffect(() => {
     if (!met) return
-    const t = window.setTimeout(openMet, 9000)
+    const t = window.setTimeout(openMet, 18000)
     return () => window.clearTimeout(t)
   }, [met])
 
@@ -157,6 +166,19 @@ export default function Random() {
     await supabase!.rpc('random_leave', { cid })
     purge()
     if (thenSearch) setSearching(true)
+  }
+
+  function choose(w: Want) {
+    setWant(w)
+    try { localStorage.setItem('sj-want', w) } catch { /* ignore */ }
+  }
+
+  async function keepGender() {
+    if (!choice) return
+    if (!window.confirm('পরে এটা বদলানো যাবে না। ঠিক আছে?')) return
+    const error = await saveGender(me, choice)
+    if (error) { setErr(error.message); return }
+    getGender(me).then(setGender)
   }
 
   function cancel() {
@@ -239,13 +261,31 @@ export default function Random() {
           <span className="rounded-full bg-emerald-600/20 px-3 py-1 text-xs text-emerald-300">{active} active now</span>
         </header>
         <div className="mx-auto max-w-sm px-6 py-8 text-center">
-          <WalkScene searching={searching} found={met !== null} onMet={openMet} />
+          <WalkScene searching={searching} found={met !== null} onMet={openMet}
+            me={gender ?? 'm'} want={want} peer={met?.peer_gender ?? null} />
           <p className="mt-4 text-silver-100" aria-live="polite">
             {met ? 'কথা বলার মানুষ পাওয়া গেছে!' : searching ? 'Looking for someone...' : 'Talk one-to-one with a random person'}
           </p>
           {met ? null : searching
             ? <button onClick={cancel} className="btn-ghost mt-5 w-full">Cancel</button>
-            : <button onClick={() => { setErr(''); setSearching(true) }} className="btn-gold mt-5 w-full">Find someone</button>}
+            : gender === null ? (
+              <div className="card mt-4">
+                <GenderPicker value={choice} onChange={setChoice} />
+                <button onClick={keepGender} disabled={!choice} className="btn-gold mt-3 w-full disabled:opacity-40">Save</button>
+              </div>
+            ) : (
+              <>
+                <div className="mt-4 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Who to look for">
+                  {WANTS.map(([v, label]) => (
+                    <button key={v} role="radio" aria-checked={want === v} onClick={() => choose(v)}
+                      className={`rounded-2xl border px-1 py-2 text-sm font-semibold ${want === v ? 'border-gold-400 bg-gold-400 text-white' : 'border-navy-700 bg-navy-900 text-gold-200'}`}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <button onClick={() => { setErr(''); setSearching(true) }} disabled={!gender} className="btn-gold mt-3 w-full disabled:opacity-40">Find someone</button>
+              </>
+            )}
           <p className="mt-4 text-xs text-silver-500">
             For ages 18 and over. Be respectful. When you leave a chat, its messages and photos are deleted forever
             (a reported chat is kept 7 days for review).
