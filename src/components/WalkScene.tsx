@@ -40,7 +40,7 @@ type G = CanvasRenderingContext2D
 type V = [number, number]
 type Pose = {
   x: number; dir: 1 | -1; look: Look; t: number; phase: number; walk: number
-  hug: number; bow: number; shake: number; nod: number; wave: number; talk: boolean
+  hug: number; bow: number; shake: number; nod: number; wave: number; talk: boolean; phone?: boolean
 }
 
 const mix = (a: V, b: V, k: number): V => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]
@@ -70,6 +70,12 @@ function bone(g: G, a: V, b: V, r1: number, r2: number, color: string) {
     g.arc(b[0], b[1], r2, ang - Math.PI / 2, ang + Math.PI / 2)
     g.closePath()
   })
+  // round the limb: shade on one side, sunlight on the other
+  const nx = -Math.sin(ang), ny = Math.cos(ang), r = Math.max(r1, r2), side = nx >= 0 ? 1 : -1
+  const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2
+  const round = g.createLinearGradient(mx - nx * r * side, my - ny * r * side, mx + nx * r * side, my + ny * r * side)
+  round.addColorStop(0, 'rgba(8,8,20,.34)'); round.addColorStop(0.55, 'rgba(8,8,20,0)'); round.addColorStop(1, 'rgba(255,226,180,.2)')
+  g.fillStyle = round; g.fill()
 }
 const line = (g: G, pts: V[], w: number, color: string) => {
   g.strokeStyle = color; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'
@@ -114,6 +120,7 @@ function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
     const s: V = [sh[0] + (front ? 1 : -2), sh[1] + 6]
     const swing = Math.sin((p.phase + offset) * Math.PI * 2) * walk
     let hand: V = [s[0] + swing * 15 + 2, s[1] + 41 - Math.abs(swing) * 5]
+    if (front && p.phone) hand = [sh[0] + 17, sh[1] + 17]
     if (front && p.wave) hand = mix(hand, [s[0] + 28, s[1] + 8 + Math.sin(p.t * 7) * 2.5], p.wave)
     // a little hand movement while speaking
     if (front && p.talk && !walk) hand = mix(hand, [s[0] + 17, s[1] + 24 + Math.sin(p.t * 5) * 3], 0.7 * (1 - Math.max(bow, hug)))
@@ -129,6 +136,7 @@ function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
     if (look.suit) bone(g, mix(elbow, end, 0.82), mix(elbow, end, 0.92), 3.2, 3.2, '#f4f6fb')
     const a = Math.atan2(end[1] - elbow[1], end[0] - elbow[0])
     const palm: V = [end[0] + Math.cos(a) * 3, end[1] + Math.sin(a) * 3]
+    if (front && p.phone) { g.save(); g.translate(palm[0] + 2, palm[1] - 4); g.rotate(0.35); g.fillStyle = '#15171d'; g.fillRect(-2.2, -6, 4.4, 10); g.fillStyle = '#9fd0ff'; g.fillRect(-2.2, -5, 1.2, 8); g.restore() }
     oval(g, palm[0], palm[1], 4.6, 3, look.skin, a)
     line(g, [palm, [palm[0] + Math.cos(a - 0.9) * 4.4, palm[1] + Math.sin(a - 0.9) * 4.4]], 1.9, look.skin) // thumb
     line(g, [[palm[0] + Math.cos(a) * 1, palm[1] + Math.sin(a) * 1], [palm[0] + Math.cos(a) * 4, palm[1] + Math.sin(a) * 4]], 0.6, shade(look.skin, -0.3))
@@ -150,6 +158,11 @@ function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
       g.quadraticCurveTo(hip[0] + 7, hip[1] - 12, hip[0] + 9 + flare + swingHem(p), hem)
       g.closePath()
     })
+    const flutter = Math.sin(p.t * 3.1 + p.x * 0.05) * 0.8
+    g.strokeStyle = 'rgba(10,10,25,.2)'; g.lineWidth = 0.9; g.beginPath()
+    g.moveTo(sh[0] - 3, sh[1] + 13); g.quadraticCurveTo(sh[0] + 1, sh[1] + 27, hip[0] - 3 + flutter, hem - 5)
+    g.moveTo(sh[0] + 6, sh[1] + 24); g.quadraticCurveTo(hip[0] + 5, hip[1] - 8, hip[0] + 2 + flutter, hem - 2)
+    g.stroke()
     if (look.suit) {
       path(g, '#f7f8fc', () => { g.moveTo(sh[0] + 3, sh[1] - 3); g.lineTo(sh[0] + 10, sh[1] + 3); g.lineTo(sh[0] + 6, sh[1] + 22); g.closePath() })
       path(g, '#aab3c6', () => { g.moveTo(sh[0] + 6, sh[1]); g.lineTo(sh[0] + 9, sh[1] + 2); g.lineTo(sh[0] + 8, sh[1] + 17); g.lineTo(sh[0] + 6, sh[1] + 21); g.closePath() })
@@ -157,10 +170,11 @@ function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
       oval(g, hip[0] + 7, hip[1] - 6, 1.3, 1.3, shade(look.top, 0.4))
     }
     // head
-    const hx = sh[0] + 1 + p.shake * 2.6 + bow * 1 + hug * 2
-    const hy = sh[1] - 19 + bow * 2.5 + Math.abs(p.nod) * 2.5 // chin up; lowered only a little for salam
+    const hx = sh[0] + 1 + p.shake * 2.6 + bow * 1 + hug * 2 + (p.phone ? 2 : 0)
+    const hy = sh[1] - 18 + (p.phone ? 3 : 0) + bow * 2.5 + Math.abs(p.nod) * 2.5 // chin up; lowered only a little for salam
     const turn = p.shake * 2.2
     const cloth2 = look.orna ?? look.top
+    g.save(); g.translate(hx, hy + 8); g.scale(0.9, 0.9); g.translate(-hx, -hy - 8) // adult proportions
     if (look.head === 'hijab') path(g, cloth2, () => {
       g.moveTo(hx + 3, hy - 15); g.bezierCurveTo(hx - 19, hy - 17, hx - 13, hy + 5, sh[0] - 11, sh[1] + 15)
       g.quadraticCurveTo(sh[0] + 2, sh[1] + 20, sh[0] + 9, sh[1] + 6); g.quadraticCurveTo(hx + 14, hy + 4, hx + 3, hy - 15)
@@ -184,12 +198,18 @@ function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
     const closed = hug > 0.7 || bow > 0.5 || (p.t + p.x * 0.013) % 3.4 < 0.13 // lowered gaze during salam
     const ex = hx + 5 + turn
     if (closed) line(g, [[ex - 1.8, hy - 2], [ex, hy - 1], [ex + 1.8, hy - 2]], 1, '#2a1a14')
-    else { oval(g, ex, hy - 2, 1.9, 1.4, '#fff'); oval(g, ex + 0.6, hy - 2, 1, 1.15, '#2a1a14') }
+    else {
+      oval(g, ex, hy - 2, 1.55, 0.85, '#e6d8cf'); oval(g, ex + 0.45, hy - 2, 0.75, 0.85, '#24140e')
+      line(g, [[ex - 1.7, hy - 2.5], [ex, hy - 3.1], [ex + 1.7, hy - 2.4]], 0.7, '#2a1a14')
+    }
+    // shading of nose, cheek and jaw
+    line(g, [[hx + 8 + turn, hy - 1], [hx + 10.5 + turn, hy + 3.4], [hx + 8.6 + turn, hy + 4]], 0.7, shade(look.skin, -0.3))
+    oval(g, hx - 1, hy + 5, 4.4, 3, 'rgba(70,30,15,.12)', 0.5)
     line(g, [[ex - 2.6, hy - 5], [ex + 0.5, hy - 6], [ex + 2.6, hy - 5.2]], woman ? 0.9 : 1.5, look.hair)
     const open = p.talk ? Math.abs(Math.sin(p.t * 13)) * 1.8 : 0
     if (open > 0.4) oval(g, hx + 7.5 + turn, hy + 7.4, 2, open, '#6d2f2a')
-    else line(g, [[hx + 5.5 + turn, hy + 7], [hx + 8 + turn, hy + 7.8], [hx + 10 + turn, hy + 6.8]], woman ? 1.5 : 1, woman ? '#b0505a' : '#8a4a40')
-    if (woman) oval(g, hx + 3, hy + 3.5, 2.4, 1.5, 'rgba(225,110,110,.28)')
+    else line(g, [[hx + 5.5 + turn, hy + 7], [hx + 8 + turn, hy + 7.8], [hx + 10 + turn, hy + 6.8]], woman ? 1.2 : 1, woman ? '#9c4a50' : '#8a4a40')
+    if (woman) oval(g, hx + 3, hy + 3.5, 2.4, 1.5, 'rgba(225,110,110,.18)')
     if (look.beard) {
       line(g, [[hx + 5 + turn, hy + 5.8], [hx + 10.5 + turn, hy + 5.6]], 1.6, look.hair)
       path(g, look.suit ? 'rgba(22,16,14,.7)' : look.hair, () => {
@@ -203,7 +223,10 @@ function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
       g.bezierCurveTo(hx + 11, hy - 14, hx + 12, hy - 9, hx + 10, hy - 6)
       g.quadraticCurveTo(hx + 4, hy - 10, hx - 1, hy - 7); g.quadraticCurveTo(hx - 5, hy - 5, hx - 6, hy + 1)
     })
+    if (look.head !== 'hijab') for (let i = 0; i < 4; i++) // strands of hair catching light
+      line(g, [[hx - 10 + i * 2, hy - 3 - i * 2.4], [hx - 5 + i * 3, hy - 11 - i * 1.3], [hx + 2 + i * 2.4, hy - 14 + i * 0.8]], 0.45, 'rgba(255,226,190,.28)')
     if (look.head === 'cap') path(g, '#f6f7fa', () => { g.ellipse(hx - 1, hy - 10, 10.5, 7, -0.12, Math.PI, Math.PI * 2) })
+    g.restore()
     // sunlight along the side that faces the sun
     const lit = p.dir === 1 ? 'rgba(255,214,140,.6)' : 'rgba(255,240,205,.3)'
     line(g, [[sh[0] + 9, sh[1] + 4], [sh[0] + (woman ? 11 : 10), sh[1] + 17], [hip[0] + 8, hip[1] - 6]], 1.4, lit)
@@ -292,6 +315,24 @@ function building(g: G, x: number, w: number, h: number, kind: number, r: () => 
       if (kind === 2) { box(g, x, y + 16, w, 2.5, '#b7b0a3'); box(g, x, y + 18.5, w, 1.5, 'rgba(0,0,0,.15)') }
     }
   }
+  if (kind === 2 || kind === 4 || kind === 0) { // balconies with railings
+    for (let y = top + 12 + 21; y < HORIZON - 56; y += 42) {
+      const bx = x + 5 + r() * (w - 36), bw = 26
+      box(g, bx, y + 14, bw, 3, '#d6d0c4'); box(g, bx + 1, y + 17, bw, 2.5, 'rgba(0,0,0,.28)')
+      for (let rx = bx + 1; rx < bx + bw; rx += 3) box(g, rx, y + 6, 0.8, 8, '#2b3038')
+      box(g, bx, y + 5, bw, 1.3, '#2b3038')
+      if (r() < 0.6) { oval(g, bx + 5, y + 10, 3.6, 3.4, '#3f7d46'); oval(g, bx + 7, y + 8, 2.6, 2.4, '#5a9a52'); box(g, bx + 3, y + 11, 5, 3, '#9a5636') }
+    }
+  }
+  // weathering: rain streaks and the odd air-conditioner
+  for (let i = 0; i < 9; i++) {
+    const sx = x + 2 + r() * (w - 5), sy2 = top + 4 + r() * (h - 70), len = 8 + r() * 26
+    const drip = g.createLinearGradient(0, sy2, 0, sy2 + len)
+    drip.addColorStop(0, 'rgba(50,40,30,.2)'); drip.addColorStop(1, 'rgba(50,40,30,0)')
+    box(g, sx, sy2, 0.8 + r() * 1.6, len, drip)
+  }
+  if (kind !== 3 && r() < 0.8) { const ay = top + 27 + r() * 30; box(g, x + w - 12, ay, 9, 6, '#d5d8da'); box(g, x + w - 11, ay + 2, 7, 0.8, '#7d838a'); box(g, x + w - 12, ay + 6, 9, 1.5, 'rgba(0,0,0,.25)') }
+  if (r() < 0.5) { box(g, x + 8, top - 15, 13, 11, '#5b6470'); box(g, x + 8, top - 15, 13, 2, '#8a939e'); line(g, [[x + 28, top - 4], [x + 28, top - 22]], 0.8, '#4a505c') }
   // roof line
   box(g, x - 2, top - 4, w + 4, 5, '#cfc7b6'); box(g, x - 2, top + 1, w + 4, 2, 'rgba(0,0,0,.22)')
   box(g, x - 2, top - 4, w + 4, 1.2, '#fff3d4')
@@ -321,12 +362,18 @@ function paintCity(g: G) {
     building(g, x + 1, w - 3, 96 + Math.floor(r() * 62), [0, 1, 3, 2, 4, 1, 0, 3][i++ % 8], r)
     x += w
   }
+  // air between the camera and the street: less contrast than the people in front
+  g.globalCompositeOperation = 'source-atop'
+  const air = g.createLinearGradient(0, 60, 0, HORIZON)
+  air.addColorStop(0, 'rgba(188,210,240,.14)'); air.addColorStop(1, 'rgba(232,226,218,.22)')
+  box(g, 0, 0, CITY, HORIZON, air)
+  g.globalCompositeOperation = 'source-over'
 }
 function paintSkyline(g: G) {
   const r = seeded(19)
   for (let x = 0; x < CITY; x += 45) {
     const h = 90 + r() * 100
-    box(g, x + 2, HORIZON - h, 38, h, r() < 0.5 ? '#a9bfdf' : '#b9cbe6')
+    box(g, x + 2, HORIZON - h, 38, h, r() < 0.5 ? '#aabdd8' : '#bbcce2')
     for (let y = HORIZON - h + 7; y < HORIZON - 20; y += 10) for (let wx = x + 7; wx < x + 36; wx += 9) box(g, wx, y, 4, 5, r() < 0.2 ? '#fff0c4' : '#d6e4f7')
   }
 }
@@ -348,29 +395,204 @@ function paintRoad(g: G) {
   for (let x = 0; x < ROAD; x += 72) box(g, x + 10, H - 10, 38, 3.2, 'rgba(244,240,222,.85)')
 }
 
-type Art = { sky: HTMLCanvasElement; city: HTMLCanvasElement; road: HTMLCanvasElement }
-function slide(g: G, img: HTMLCanvasElement, width: number, offset: number) {
-  for (let x = -mod(offset, width); x < W; x += width) g.drawImage(img, x, 0, width + 0.5, H)
+// Soft noise, used to shape the clouds
+function noise(seed: number) {
+  const at = (x: number, y: number) => { const n = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453; return n - Math.floor(n) }
+  const one = (x: number, y: number) => {
+    const i = Math.floor(x), j = Math.floor(y), u = smooth(x - i), v = smooth(y - j)
+    return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v
+  }
+  return (x: number, y: number) => one(x, y) * 0.52 + one(x * 2.1, y * 2.1) * 0.26 + one(x * 4.3, y * 4.3) * 0.14 + one(x * 8.7, y * 8.7) * 0.08
+}
+// A cloud with an uneven edge, bright where the sun reaches it and grey underneath
+function cloud(seed: number, w: number, h: number) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h
+  const g = c.getContext('2d')!, img = g.createImageData(w, h), f = noise(seed)
+  const density = (x: number, y: number) => {
+    const dx = (x / w - 0.5) * 2, dy = (y / h - 0.58) * (y / h > 0.58 ? 3.1 : 2.1)
+    return f(x / 34, y / 26) * 1.5 - (dx * dx + dy * dy) * 0.85 - 0.22
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const d = density(x, y)
+    if (d <= 0) continue
+    const light = Math.max(0, Math.min(1, 0.62 + (d - density(x + 9, y - 11)) * 1.2 - (y / h - 0.5) * 0.7))
+    const o = (y * w + x) * 4
+    img.data[o] = 182 + light * 73; img.data[o + 1] = 194 + light * 60; img.data[o + 2] = 214 + light * 36
+    img.data[o + 3] = Math.min(1, d * 2.6) * 240
+  }
+  g.putImageData(img, 0, 0)
+  return c
+}
+
+type Flyer = { y: number; size: number; speed: number; start: number; beat: number; glide: number }
+const FLYERS: Flyer[] = [
+  { y: 40, size: 1, speed: 17, start: 30, beat: 7.5, glide: 0.31 }, { y: 58, size: 0.6, speed: 9, start: 210, beat: 9.2, glide: 0.47 },
+  { y: 27, size: 0.45, speed: 6, start: 330, beat: 10.4, glide: 0.23 }, { y: 74, size: 0.75, speed: -12, start: 120, beat: 8.3, glide: 0.39 },
+  { y: 50, size: 0.38, speed: -5, start: 420, beat: 11, glide: 0.53 },
+]
+function flyingBird(g: G, f: Flyer, t: number) {
+  const x = mod(f.start + t * f.speed, 500) - 70
+  const y = f.y + Math.sin(t * 0.6 + f.start) * 7
+  const gliding = Math.sin(t * f.glide * 2 + f.start) > 0.25
+  const wing = gliding ? -0.16 + Math.sin(t * 1.3 + f.start) * 0.07 : Math.sin(t * f.beat + f.start) * 0.9
+  g.save(); g.translate(x, y); g.scale(f.size * (f.speed < 0 ? -1 : 1), f.size)
+  const half = (back: boolean) => { // one wing with separate flight feathers at the tip
+    const k = back ? 0.75 : 1, ex = -1 - Math.abs(wing) * 2, ey = -wing * 6 * k
+    const tx = -5 * k, ty = -wing * 13 * k - (back ? 2 : 0)
+    path(g, back ? '#6d6761' : '#4a433d', () => {
+      g.moveTo(3, -1); g.quadraticCurveTo(ex + 4, ey - 1, tx, ty)
+      g.lineTo(tx - 2.4, ty + 0.8); g.lineTo(tx - 1.2, ty + 1.8); g.lineTo(tx - 3.4, ty + 2.6)
+      g.quadraticCurveTo(ex - 3, ey + 2.5, -4, 1); g.closePath()
+    })
+  }
+  half(true)
+  path(g, '#3f3832', () => { g.moveTo(-5, -0.5); g.lineTo(-13, -2.2); g.lineTo(-11.5, 0.6); g.lineTo(-13, 2.4); g.lineTo(-5, 1.6); g.closePath() })
+  oval(g, 0, 0.4, 7.4, 2.6, '#55493f'); oval(g, 1.4, 1.5, 5, 1.5, '#a99c8c'); oval(g, 6.6, -0.8, 2.6, 2.2, '#3f3832')
+  path(g, '#caa04a', () => { g.moveTo(8.8, -1.4); g.lineTo(11.6, -0.5); g.lineTo(8.8, 0.2); g.closePath() })
+  half(false)
+  g.restore()
+}
+// A small bird resting on a branch: looks about, shuffles, now and then flicks a wing
+function perched(g: G, x: number, y: number, t: number, seed: number, face: 1 | -1) {
+  const beat = (t + seed * 3.7) % 6.3
+  const look = Math.sin(t * 0.9 + seed) > 0.35 ? -1 : 1
+  const flick = beat < 0.45 ? Math.abs(Math.sin(beat * 21)) : 0
+  const hop = beat > 3.1 && beat < 3.4 ? Math.sin((beat - 3.1) / 0.3 * Math.PI) * 1.6 : 0
+  g.save(); g.translate(x, y - hop); g.scale(face, 1)
+  line(g, [[-1, -2], [-1, 0]], 0.7, '#3a2a1e'); line(g, [[2, -2], [2, 0]], 0.7, '#3a2a1e')
+  path(g, '#3d2f24', () => { g.moveTo(-3, -5); g.lineTo(-11, -2.4); g.lineTo(-10, -0.8); g.lineTo(-2.5, -2.5); g.closePath() })
+  oval(g, 0, -5.4, 5.2, 3.7, '#7b5c42', -0.22); oval(g, 1.4, -4, 3.6, 2.4, '#d6c2a4', -0.2)
+  oval(g, -0.8, -6.2 - flick * 2.6, 4, 2.1, '#4f3a29', -0.3 - flick * 0.9)
+  const hx = 3.6 + (look < 0 ? -0.8 : 0), hy = -9.2
+  oval(g, hx, hy, 2.8, 2.6, '#5d4330')
+  path(g, '#c99a3f', () => { g.moveTo(hx + look * 2.3, hy - 0.8); g.lineTo(hx + look * 5, hy + 0.1); g.lineTo(hx + look * 2.3, hy + 0.9); g.closePath() })
+  oval(g, hx + look * 0.9, hy - 0.5, 0.65, 0.65, '#0d0a08')
+  g.restore()
+}
+
+// Bunches of single leaves, painted once and then moved by the wind
+const LEAF = [
+  ['#1f4a2a', '#2f6a35', '#4d8a3e', '#86ad4c'], // broad dark leaves
+  ['#2c5a2e', '#47823a', '#6da548', '#a9c860'], // light small leaves
+  ['#1f4d33', '#326b3c', '#b8402a', '#e36a36'], // flowering tree
+]
+function bunch(kind: number, variant: number, dpr: number) {
+  return sheet(46, 36, dpr, (g) => {
+    const r = seeded(101 + kind * 17 + variant * 5), colors = LEAF[kind]
+    for (let i = 0; i < 150; i++) {
+      const a = r() * Math.PI * 2, d = Math.sqrt(r())
+      const x = 23 + Math.cos(a) * d * 19, y = 18 + Math.sin(a) * d * 14
+      const sunny = (x - 23) / 38 - (y - 18) / 24 + r() * 0.7 // upper right faces the sun
+      const c = colors[Math.max(0, Math.min(3, Math.floor((sunny + 0.35) * 3)))]
+      const len = kind === 1 ? 2.4 : 3.2
+      oval(g, x, y, len, len * 0.46, c, r() * Math.PI)
+    }
+  })
+}
+type Clump = { dx: number; dy: number; v: number; ph: number }
+function crown(kind: number): Clump[] {
+  const r = seeded(55 + kind * 31), out: Clump[] = []
+  const shape = [{ cy: -100, rx: 29, ry: 25, n: 17 }, { cy: -92, rx: 17, ry: 43, n: 17 }, { cy: -96, rx: 37, ry: 17, n: 16 }][kind]
+  for (let i = 0; i < shape.n; i++) {
+    const a = r() * Math.PI * 2, d = Math.sqrt(r())
+    out.push({ dx: Math.cos(a) * d * shape.rx, dy: shape.cy + Math.sin(a) * d * shape.ry, v: i % 3, ph: r() * 6.3 })
+  }
+  return out.sort((a, b) => b.dy - a.dy)
+}
+const CROWNS = [crown(0), crown(1), crown(2)]
+function tree(g: G, art: Art, x: number, y: number, kind: number, t: number) {
+  const wind = 0.7 + 0.5 * Math.sin(t * 0.37 + kind * 2) + 0.25 * Math.sin(t * 1.1 + kind)
+  // dappled shade on the pavement
+  for (let i = 0; i < 16; i++) oval(g, x - 30 + Math.sin(i * 2.7) * 27 + Math.sin(t * 1.2 + i) * wind, y + 3 + Math.cos(i * 1.9) * 5, 8 - (i % 4), 2.2, 'rgba(20,30,20,.16)')
+  const bark = '#5d4331'
+  bone(g, [x, y], [x + 1, y - 46], 4.6, 3.2, bark)
+  CROWNS[kind].forEach((c, i) => {
+    if (i % 4 === 0) bone(g, [x + 1, y - 44 - (i % 3) * 5], [x + c.dx * 0.8 + Math.sin(t * 1.4 + c.ph) * wind, y + c.dy * 0.95], 2.2, 0.7, bark)
+  })
+  for (let i = 0; i < 5; i++) line(g, [[x - 2.5 + i * 1.2, y - 3 - i * 4], [x - 1.8 + i * 1.1, y - 13 - i * 6]], 0.5, 'rgba(25,15,8,.5)')
+  CROWNS[kind].forEach((c, i) => {
+    const high = -c.dy / 120
+    const sway = Math.sin(t * 1.5 + c.ph) * 1.5 * wind * high
+    const cx = x + c.dx + sway, cy = y + c.dy + Math.sin(t * 2.1 + c.ph) * 0.5 * wind
+    if (i % 4) { g.drawImage(art.leaves[kind][c.v], cx - 27, cy - 21, 54, 42); return }
+    // some bunches also turn in the wind (turning all of them is too heavy for small phones)
+    g.save(); g.translate(cx, cy); g.rotate(Math.sin(t * 2.6 + c.ph) * 0.06 * wind)
+    g.drawImage(art.leaves[kind][c.v], -27, -21, 54, 42)
+    g.restore()
+  })
+  g.save(); g.globalCompositeOperation = 'lighter' // sunlight coming through the leaves
+  for (let i = 0; i < 6; i++) {
+    const c = CROWNS[kind][(i * 5 + 3) % CROWNS[kind].length]
+    const k = 0.5 + 0.5 * Math.sin(t * 1.9 + i * 1.7)
+    oval(g, x + c.dx + Math.sin(t + i) * 3, y + c.dy - 4, 2.4, 2.4, `rgba(255,232,150,${0.05 + k * 0.17})`)
+  }
+  g.restore()
+  for (let i = 0; i < 2; i++) { // a loose leaf drifting down
+    const f = mod(t * 0.13 + i * 0.5 + kind * 0.3, 1)
+    oval(g, x + (i ? -22 : 24) + Math.sin(f * 11 + i) * 8 - f * 14, y - 70 + f * 72, 2.6, 1.1, LEAF[kind][2], f * 12)
+  }
+  // a twig with a bird on it, clear of the leaves
+  const side = kind === 1 ? -1 : 1, bx = x + side * 25, by = y - 52 + Math.sin(t * 1.3 + kind) * 0.7 * wind
+  bone(g, [x + side * 2, y - 40], [bx + side * 9, by], 2, 0.8, bark)
+  perched(g, bx, by + 0.5, t, kind * 2 + 1, side === 1 ? -1 : 1)
+}
+
+// People further back: their own pace, some in pairs, some on the phone, two stopped for a chat
+const ELDER: Look = { g: 'm', skin: '#b07a58', hair: '#c9c6c2', top: '#8b8f98', pants: '#4a4540', head: 'cap', beard: true }
+type Passer = { x: number; v: number; s: number; y: number; look: Look; mode?: 'phone' | 'chat' | 'gaze' }
+const PASSERS: Passer[] = [
+  { x: 20, v: 22, s: 0.58, y: 11, look: MEN[0] }, { x: 34, v: 22, s: 0.55, y: 9, look: WOMEN[1] },
+  { x: 210, v: -15, s: 0.56, y: 7, look: ELDER }, { x: 330, v: -27, s: 0.6, y: 13, look: WOMEN[2], mode: 'phone' },
+  { x: 430, v: 0, s: 0.52, y: 3, look: MEN[3], mode: 'chat' }, { x: 449, v: 0, s: 0.52, y: 3.2, look: WOMEN[3], mode: 'chat' },
+  { x: 540, v: 17, s: 0.54, y: 5, look: MEN[2], mode: 'gaze' }, { x: 120, v: -19, s: 0.4, y: 6, look: WOMEN[0] },
+  { x: 134, v: -19, s: 0.55, y: 5.8, look: MEN[1] },
+].sort((a, b) => a.y - b.y) as Passer[]
+function passers(g: G, far: number, t: number) {
+  PASSERS.forEach((q, i) => {
+    const x = mod(q.x + q.v * t - far, 660) - 120
+    if (x < -40 || x > W + 40) return
+    const dir: 1 | -1 = q.v > 0 ? 1 : q.v < 0 ? -1 : q.look.g === 'm' ? 1 : -1
+    const ground = HORIZON + q.y
+    g.save(); g.translate(x, ground); g.scale(q.s, q.s); g.translate(-x, -GROUND)
+    groundShadow(g, x)
+    const person_: Pose = {
+      x, dir, look: q.look, t: t + i * 1.9, phase: Math.abs(q.v) * t / (60 * q.s) + i * 0.31, walk: q.v ? 1 : 0,
+      hug: 0, bow: 0, nod: q.mode === 'chat' ? Math.max(0, Math.sin(t * 2 + i * 3)) * 0.6 : 0, wave: 0,
+      shake: q.mode === 'gaze' ? Math.sin(t * 0.8) : 0, phone: q.mode === 'phone',
+      talk: q.mode === 'chat' && Math.sin(t * 0.9) * (i % 2 ? 1 : -1) > 0,
+    }
+    for (const layer of ['back', 'body', 'front'] as const) person(g, person_, layer)
+    g.restore()
+  })
+}
+
+type Art = { sky: HTMLCanvasElement; city: HTMLCanvasElement; road: HTMLCanvasElement; clouds: HTMLCanvasElement[]; leaves: HTMLCanvasElement[][] }
+function slide(g: G, img: HTMLCanvasElement, width: number, offset: number, top = 0, bottom = H) {
+  const k = img.height / H
+  for (let x = -mod(offset, width); x < W; x += width) g.drawImage(img, 0, top * k, img.width, (bottom - top) * k, x, top, width + 0.5, bottom - top)
 }
 function street(g: G, art: Art, far: number, t: number) {
   const sky = g.createLinearGradient(0, 0, 0, HORIZON)
-  sky.addColorStop(0, '#6fb0f2'); sky.addColorStop(0.6, '#c4e0fb'); sky.addColorStop(1, '#ffe9cf')
+  sky.addColorStop(0, '#4f88cf'); sky.addColorStop(0.45, '#8fbbe6'); sky.addColorStop(0.78, '#cfdeeb'); sky.addColorStop(1, '#eadfce')
   g.fillStyle = sky; g.fillRect(0, 0, W, H)
   // sun with its glow
   const glow = g.createRadialGradient(312, 34, 4, 312, 34, 120)
   glow.addColorStop(0, 'rgba(255,246,205,.95)'); glow.addColorStop(0.25, 'rgba(255,220,140,.45)'); glow.addColorStop(1, 'rgba(255,220,140,0)')
   g.fillStyle = glow; g.fillRect(150, 0, W - 150, 170)
   oval(g, 312, 34, 15, 15, '#fff7d6')
-  for (let i = 0; i < 3; i++) {
-    const x = mod(i * 150 + 60 - t * 3 - far * 0.04, 460) - 50, y = 24 + i * 17
-    for (const [dx, dy, r] of [[0, 0, 9], [11, -5, 11], [23, 0, 8]]) oval(g, x + dx, y + dy, r, r * 0.7, 'rgba(255,255,255,.88)')
-  }
-  for (let i = 0; i < 4; i++) { // birds
-    const x = mod(t * 14 + i * 17 + (i % 2) * 40, 520) - 60, y = 46 + (i % 3) * 9, f = Math.sin(t * 7 + i) * 3
-    line(g, [[x - 5, y - f], [x, y], [x + 5, y - f]], 1, '#3a4a6b')
-  }
-  slide(g, art.sky, CITY, far * 0.1)
-  slide(g, art.city, CITY, far * 0.34)
+  // clouds drift slowly, each at its own pace
+  ;[[20, 6, 150, 1.6], [190, 34, 118, 1.1], [330, 2, 96, 0.8], [110, 66, 84, 0.55], [420, 52, 130, 1.35]].forEach(([x0, y, w, v], i) => {
+    const x = mod(x0 + t * v - far * 0.03, 560) - 150
+    g.globalAlpha = i === 3 ? 0.75 : 0.95
+    g.drawImage(art.clouds[i % art.clouds.length], x, y, w, w * 0.45)
+  })
+  g.globalAlpha = 1
+  for (const f of FLYERS) flyingBird(g, f, t)
+  slide(g, art.sky, CITY, far * 0.1, 40, HORIZON)
+  const haze = g.createLinearGradient(0, HORIZON - 110, 0, HORIZON)
+  haze.addColorStop(0, 'rgba(226,232,238,0)'); haze.addColorStop(1, 'rgba(226,232,238,.6)')
+  g.fillStyle = haze; g.fillRect(0, HORIZON - 110, W, 110)
+  slide(g, art.city, CITY, far * 0.34, 50, HORIZON)
   // glints where the sun bounces off window glass
   for (let i = 0; i < 5; i++) {
     const k = Math.max(0, Math.sin(t * 1.7 + i * 2.3))
@@ -379,14 +601,12 @@ function street(g: G, art: Art, far: number, t: number) {
     line(g, [[x - s, y], [x + s, y]], 1, 'rgba(255,255,255,.95)'); line(g, [[x, y - s], [x, y + s]], 1, 'rgba(255,255,255,.95)')
     oval(g, x, y, s * 0.3, s * 0.3, 'rgba(255,250,220,.9)')
   }
-  slide(g, art.road, ROAD, far)
-  for (let i = 0; i < 3; i++) { // trees and lamp posts at the edge of the pavement
-    const x = mod(i * 190 - far * 0.7, 570) - 80, y = HORIZON + 10
-    bone(g, [x, y], [x + 1, y - 48], 3.8, 2.2, '#6e4c34')
-    for (const [dx, dy, r] of [[0, -62, 17], [-13, -52, 12], [13, -53, 13], [3, -74, 11]]) oval(g, x + dx, y + dy, r, r * 0.92, '#3f8a52')
-    for (let j = 0; j < 26; j++) oval(g, x + Math.cos(j * 2.4) * (j % 13 + 6), y - 61 + Math.sin(j * 1.7) * (j % 11 + 4), 2.6, 1.6, j % 2 ? '#8cc96a' : '#2f6f43', j)
-    line(g, [[x + 90, y], [x + 90, y - 96], [x + 101, y - 96]], 2.4, '#3d4458'); line(g, [[x + 91, y - 4], [x + 91, y - 94]], 0.8, 'rgba(255,225,160,.8)')
-    oval(g, x + 102, y - 94, 4.2, 3, '#ffe9b0')
+  slide(g, art.road, ROAD, far, HORIZON, H)
+  for (let i = 0; i < 3; i++) { // trees and lamp posts at the edge of the pavement, moving with the ground
+    const x = mod(i * 220 - far + 40, 660) - 90, y = HORIZON + 6
+    tree(g, art, x, y, i, t)
+    line(g, [[x + 110, y], [x + 110, y - 96], [x + 121, y - 96]], 2.4, '#3d4458'); line(g, [[x + 111, y - 4], [x + 111, y - 94]], 0.8, 'rgba(255,225,160,.8)')
+    oval(g, x + 122, y - 94, 4.2, 3, '#ffe9b0')
   }
   // the sun shining back from the road
   g.save(); g.translate(262, H - 14); g.scale(1, 0.16)
@@ -409,10 +629,14 @@ export default function WalkScene(props: Props) {
   useEffect(() => {
     const c = ref.current!
     const g = c.getContext('2d')!
-    const dpr = Math.min(3, window.devicePixelRatio || 1)
+    let dpr = Math.max(2, Math.min(3, window.devicePixelRatio || 1))
+    let frames = 0, spent = 0
     c.width = W * dpr; c.height = H * dpr
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
-    const art: Art = { sky: sheet(CITY, H, dpr, paintSkyline), city: sheet(CITY, H, dpr, paintCity), road: sheet(ROAD, H, dpr, paintRoad) }
+    const art: Art = { sky: sheet(CITY, H, dpr, paintSkyline), city: sheet(CITY, H, dpr, paintCity), road: sheet(ROAD, H, dpr, paintRoad),
+      clouds: [cloud(3, 300, 135), cloud(11, 300, 135), cloud(29, 300, 135)],
+      leaves: [0, 1, 2].map((k) => [0, 1, 2].map((v) => bunch(k, v, dpr))),
+    }
 
     type Step = 'idle' | 'walk' | 'ask' | 'no' | 'bye' | 'yes' | 'meet'
     let step: Step = 'idle', t = 0, clock = 0, far = 0, phase = 0, walk = 0, n = 0, told = false
@@ -433,7 +657,18 @@ export default function WalkScene(props: Props) {
 
     let raf = 0, last = performance.now()
     const frame = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt; clock += dt
+      const gap = (now - last) / 1000
+      const dt = Math.min(0.05, gap); last = now; t += dt; clock += dt
+      // a phone that stays under about 40 pictures a second gets a slightly softer picture instead of a jerky one
+      if (gap < 0.5) { spent += gap; frames++ }
+      if (frames === 45) {
+        if (spent / frames > 0.026 && dpr > 1.5) {
+          dpr = dpr > 2 ? 2 : 1.5
+          c.width = W * dpr; c.height = H * dpr
+          g.setTransform(dpr, 0, 0, dpr, 0, 0)
+        }
+        frames = 0; spent = 0
+      }
       const L = live.current
       if (!L.searching && !L.found) { if (step !== 'idle') { to('idle'); oldX = -200 } }
       else if (step === 'idle') { npc = pick(); npcX = W + 30; told = false; to('walk') }
@@ -475,16 +710,7 @@ export default function WalkScene(props: Props) {
       if (step === 'idle') me.x = W / 2
 
       street(g, art, far, clock)
-      // passers-by on the pavement
-      for (let i = 0; i < 4; i++) {
-        const dir = i % 2 ? 1 : -1
-        const x = mod(i * 118 + dir * clock * 17 - far * 0.7, 470) - 55
-        g.save(); g.translate(x, HORIZON + 11); g.scale(0.6, 0.6); g.translate(-x, -GROUND)
-        const look = (i % 2 ? MEN : WOMEN)[(i + 1) % 4]
-        groundShadow(g, x)
-        draw([{ ...still(x, dir as 1 | -1, look), phase: clock / 1.1 + i * 0.3, walk: 1, talk: i === 2 }])
-        g.restore()
-      }
+      passers(g, far, clock)
       const near = step === 'idle' ? [me] : [them, me]
       for (const p of near) groundShadow(g, p.x)
       if (oldX > -60 && step !== 'idle') groundShadow(g, oldX)
