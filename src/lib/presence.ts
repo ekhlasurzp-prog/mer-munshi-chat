@@ -28,8 +28,13 @@ const waiting = new Set<string>() // asked for before presence had started: sent
 
 const visible = () => document.visibilityState === 'visible'
 
+type Seen = { user_id: string; last_seen_at: string }
+
+// Both the older functions and the "sj_" ones are used; whichever answers, the newest time wins
 async function touch() {
-  try { await supabase?.rpc('touch_last_seen') } catch { /* ignore */ }
+  for (const fn of ['touch_last_seen', 'sj_touch_last_seen']) {
+    try { await supabase?.rpc(fn) } catch { /* ignore */ }
+  }
 }
 
 // Track presence only while the app is on screen and the person allows it
@@ -50,13 +55,18 @@ export async function requestLastSeen(ids: string[]) {
   const fresh = ids.filter((id) => now - (asked.get(id) ?? 0) > 20000)
   if (!fresh.length) return
   fresh.forEach((id) => asked.set(id, now))
-  try {
-    const { data, error } = await sb.rpc('get_last_seen', { ids: fresh })
-    if (error || !data) return
-    const next = { ...state.lastSeen }
-    for (const r of data as { user_id: string; last_seen_at: string }[]) next[r.user_id] = r.last_seen_at
-    set({ lastSeen: next })
-  } catch { /* offline */ }
+  const next: Record<string, string> = {}
+  await Promise.all(['get_last_seen', 'sj_get_last_seen'].map(async (fn) => {
+    try {
+      const { data, error } = await sb.rpc(fn, { ids: fresh })
+      if (error || !data) return
+      for (const r of data as Seen[]) {
+        if (!r.last_seen_at) continue
+        if (!next[r.user_id] || new Date(r.last_seen_at) > new Date(next[r.user_id])) next[r.user_id] = r.last_seen_at
+      }
+    } catch { /* offline */ }
+  }))
+  if (Object.keys(next).length) set({ lastSeen: { ...state.lastSeen, ...next } })
 }
 
 export async function startPresence(uid: string) {
@@ -94,7 +104,7 @@ export async function startPresence(uid: string) {
   window.addEventListener('online', onNet)
   touch()
   if (waiting.size) { const early = Array.from(waiting); waiting.clear(); requestLastSeen(early) }
-  timer = window.setInterval(() => { if (visible()) touch() }, 300000) // every 5 minutes while open
+  timer = window.setInterval(() => { if (visible()) touch() }, 120000) // every 2 minutes while open
   removeListeners = () => {
     document.removeEventListener('visibilitychange', onVis)
     window.removeEventListener('pagehide', touch)
