@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { ChangeEvent, FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import Logo from '../components/Logo'
 import LiveLogo from '../components/LiveLogo'
 import Notice from '../components/Notice'
@@ -22,7 +22,9 @@ type Msg = {
   id: string; conversation_id: string; sender_id: string; body: string | null
   created_at: string; deleted_at: string | null
   attachment_path: string | null; attachment_name: string | null; attachment_type: string | null
+  reply_to?: string | null
 }
+type Out = OutItem & { reply_to?: string }
 type Row = Msg & { _pending?: 'sending' | 'failed'; _error?: string }
 type Conv = { id: string; type: string; username: string; peerId: string | null; avatar: string | null; lastRead: string }
 type Found = { id: string; username: string; avatar_path: string | null }
@@ -60,7 +62,11 @@ async function shrinkImage(file: File): Promise<{ blob: Blob; name: string; type
 
 const OFFLINE_MSG = 'Photos and voice notes need internet.'
 
-const COLS = 'id,conversation_id,sender_id,body,created_at,deleted_at,attachment_path,attachment_name,attachment_type'
+const BASE_COLS = 'id,conversation_id,sender_id,body,created_at,deleted_at,attachment_path,attachment_name,attachment_type'
+// Replies need the "reply_to" column (added by an SQL file). Until it exists, replying stays switched off.
+const REPLY_KEY = 'mmc-reply-ok'
+let replyReady = (() => { try { return localStorage.getItem(REPLY_KEY) === '1' } catch { return false } })()
+let COLS = replyReady ? `${BASE_COLS},reply_to` : BASE_COLS
 const EMOJIS = ['\u{1F339}', '\u{1F44D}', '\u2764\uFE0F', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F64F}']
 const QUICK = EMOJIS[0] // the rose: added by double-tapping a message
 const MAX_IMAGE = 10 * 1024 * 1024 // 10 MB
@@ -69,6 +75,69 @@ const LONG_TEXT = 300
 const fmt = (s: string) => new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 const nice = (m: string) =>
   /row-level security/i.test(m) ? 'Could not send. The chat may have been deleted, or sending is blocked.' : m
+
+// Drag a message sideways to reply to it: rightwards on their message, leftwards on your own
+function SwipeRow({ mine, disabled, onReply, className, id, children }: {
+  mine: boolean; disabled: boolean; onReply: () => void; className: string; id: string; children: ReactNode
+}) {
+  const row = useRef<HTMLDivElement>(null)
+  const icon = useRef<HTMLSpanElement>(null)
+  const drag = useRef<{ x: number; y: number; on: boolean; dist: number } | null>(null)
+  const swipedAt = useRef(0)
+  const way = mine ? -1 : 1
+
+  const paint = (dist: number, smooth: boolean) => {
+    if (row.current) {
+      row.current.style.transition = smooth ? 'transform .18s ease-out' : 'none'
+      row.current.style.transform = dist ? `translateX(${dist * way}px)` : ''
+    }
+    if (icon.current) icon.current.style.opacity = String(Math.min(1, dist / 56))
+  }
+  const end = (send: boolean) => {
+    const d = drag.current
+    drag.current = null
+    if (!d?.on) return
+    swipedAt.current = Date.now()
+    paint(0, true)
+    if (send && d.dist >= 56) { navigator.vibrate?.(15); onReply() }
+  }
+
+  return (
+    <div className="relative">
+      <span ref={icon} aria-hidden="true" style={{ opacity: 0 }}
+        className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-xl text-gold-200 ${mine ? 'right-1' : 'left-1'}`}>
+        {mine ? '\u21AA' : '\u21A9'}
+      </span>
+      <div ref={row} id={id} className={className} style={{ touchAction: 'pan-y pinch-zoom' }}
+        onPointerDown={(e) => {
+          if (disabled || e.pointerType === 'mouse' || (e.target as HTMLElement).closest('audio,video,input')) return
+          drag.current = { x: e.clientX, y: e.clientY, on: false, dist: 0 }
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current
+          if (!d) return
+          const dx = (e.clientX - d.x) * way
+          const dy = Math.abs(e.clientY - d.y)
+          if (!d.on) {
+            if (dx > 12 && dx > dy * 1.3) {
+              d.on = true
+              try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* not needed */ }
+            } else {
+              if (dy > 12 || dx < -12) drag.current = null // scrolling, or the other direction
+              return
+            }
+          }
+          d.dist = Math.max(0, Math.min(80, dx - 12))
+          paint(d.dist, false)
+        }}
+        onPointerUp={() => end(true)}
+        onPointerCancel={() => end(false)}
+        onClickCapture={(e) => { if (Date.now() - swipedAt.current < 350) e.stopPropagation() }}>
+        {children}
+      </div>
+    </div>
+  )
+}
 
 const OnlineDot = () => (
   <span role="img" aria-label="Online" title="Online" className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-green-500" />
@@ -157,6 +226,11 @@ export default function ChatShell() {
   const [retention, setRetention] = useState<number | null>(null)
   const [active, setActive] = useState<string | null>(null)
   const [sel, setSel] = useState<string | null>(null)
+  const [canReply, setCanReply] = useState(replyReady)
+  const [replyTo, setReplyTo] = useState<Msg | null>(null)
+  const [quoted, setQuoted] = useState<Record<string, Msg>>({}) // replied-to messages that are not on screen
+  const [flash, setFlash] = useState<string | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const [menu, setMenu] = useState(false)
   const [text, setText] = useState('')
   const [q, setQ] = useState('')
@@ -267,6 +341,16 @@ export default function ChatShell() {
           lastRead: r.last_read_at,
         }
       })
+
+      if (!replyReady) {
+        const probe = await sb.from('messages').select('reply_to').limit(1)
+        if (!probe.error) {
+          replyReady = true
+          COLS = `${BASE_COLS},reply_to`
+          try { localStorage.setItem(REPLY_KEY, '1') } catch { /* ignore */ }
+          setCanReply(true)
+        }
+      }
 
       // Things that rarely change are asked for only every 10 minutes
       const needStatic = Date.now() - staticAt.current > 600000
@@ -410,7 +494,7 @@ export default function ChatShell() {
     .map((p) => ({
       id: p.id, conversation_id: p.conversation_id, sender_id: p.sender_id, body: p.body,
       created_at: p.queued_at, deleted_at: null, attachment_path: null, attachment_name: null,
-      attachment_type: null, _pending: p.status, _error: p.error,
+      attachment_type: null, reply_to: (p as Out).reply_to, _pending: p.status, _error: p.error,
     }))
   const thread: Row[] = [...serverThread, ...pendingRows]
 
@@ -452,6 +536,37 @@ export default function ChatShell() {
       .filter((x): x is string => !!x)
     if (ids.length && visible) requestLastSeen(ids)
   }, [convs.length, contacts.length, visible])
+
+  // Messages that were replied to but are older than what is loaded
+  const askedQuotes = useRef<Record<string, boolean>>({})
+  useEffect(() => {
+    const sb = supabase
+    if (!sb || !active || !canReply) return
+    const have = new Set(msgs.map((m) => m.id))
+    const need = Array.from(new Set(msgs
+      .filter((m) => m.conversation_id === active && m.reply_to && !have.has(m.reply_to))
+      .map((m) => m.reply_to as string)))
+      .filter((id) => !askedQuotes.current[id])
+    if (!need.length) return
+    need.forEach((id) => { askedQuotes.current[id] = true })
+    sb.from('messages').select(COLS).in('id', need).then(({ data, error }) => {
+      if (error || !data) { need.forEach((id) => { delete askedQuotes.current[id] }); return }
+      setQuoted((p) => {
+        const next = { ...p }
+        for (const x of data as Msg[]) next[x.id] = x
+        return next
+      })
+    })
+  }, [active, msgs, canReply])
+
+  // Keep "last seen" of the open chat fresh
+  useEffect(() => {
+    const peer = convsRef.current.find((c) => c.id === active)?.peerId
+    if (!peer || !visible) return
+    requestLastSeen([peer])
+    const t = window.setInterval(() => requestLastSeen([peer]), 60000)
+    return () => window.clearInterval(t)
+  }, [active, visible, convs.length])
 
   // Opening a chat: fetch its latest messages if few are loaded, and the reactions of that chat only
   useEffect(() => {
@@ -562,19 +677,43 @@ export default function ChatShell() {
     return true
   }
 
-  async function send(e: FormEvent) {
-    e.preventDefault()
-    const body = text.trim()
+  async function sendText(body: string) {
     if (!body || !active || !me) return
-    setErr(''); setText('')
+    setErr('')
+    const reply = replyTo && replyTo.conversation_id === active ? replyTo.id : undefined
+    setReplyTo(null)
     // Saved on the phone first, so it is never lost. Red dot until the server confirms.
-    const item: OutItem = {
+    const item: Out = {
       id: crypto.randomUUID(), conversation_id: active, sender_id: me, body,
-      queued_at: new Date().toISOString(), status: 'sending',
+      queued_at: new Date().toISOString(), status: 'sending', ...(reply ? { reply_to: reply } : {}),
     }
     setPending((p) => [...p, item])
     await outboxPut(item)
     flushOutbox(me)
+  }
+
+  function send(e: FormEvent) {
+    e.preventDefault()
+    const body = text.trim()
+    if (!body || !active || !me) return
+    setText('')
+    sendText(body)
+  }
+
+  function startReply(m: Row) {
+    if (!canReply || m.deleted_at || m._pending) return
+    setSel(null)
+    setReplyTo(m)
+    inputRef.current?.focus()
+  }
+
+  // Tapping a quote jumps to the original message
+  function showOriginal(id: string) {
+    const el = document.getElementById(`msg-${id}`)
+    if (!el) return
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    setFlash(id)
+    window.setTimeout(() => setFlash((x) => (x === id ? null : x)), 1200)
   }
 
   function isTransient(er: { message?: string } | null) {
@@ -592,7 +731,10 @@ export default function ChatShell() {
       for (const it of items) {
         if (!navigator.onLine) break
         const { data, error } = await sb.from('messages')
-          .insert({ id: it.id, conversation_id: it.conversation_id, sender_id: it.sender_id, body: it.body })
+          .insert({
+            id: it.id, conversation_id: it.conversation_id, sender_id: it.sender_id, body: it.body,
+            ...((it as Out).reply_to ? { reply_to: (it as Out).reply_to } : {}),
+          })
           .select(COLS).single()
         let saved = data as Msg | null
         if (error) {
@@ -675,7 +817,12 @@ export default function ChatShell() {
         return
       }
     }
-    await addMessage({ conversation_id: cid, sender_id: uid, attachment_path: path, attachment_name: name, attachment_type: type })
+    const reply = replyTo && replyTo.conversation_id === cid ? replyTo.id : undefined
+    const sent = await addMessage({
+      conversation_id: cid, sender_id: uid, attachment_path: path, attachment_name: name, attachment_type: type,
+      ...(reply ? { reply_to: reply } : {}),
+    })
+    if (sent) setReplyTo(null)
   }
 
   async function onPick(e: ChangeEvent<HTMLInputElement>) {
@@ -820,6 +967,15 @@ export default function ChatShell() {
     return l.body ?? ''
   }
   const chat = convs.find((c) => c.id === active)
+  const preview = (q?: Msg) => {
+    if (!q) return 'Earlier message'
+    if (q.deleted_at) return 'Message deleted'
+    if (q.body) return q.body
+    if (q.attachment_type?.startsWith('audio/')) return 'Voice message'
+    return q.attachment_path ? 'Photo' : 'Message'
+  }
+  const whoSent = (q?: Msg) => (!q ? 'Reply' : q.sender_id === me ? 'You' : chat ? nameOf(chat) : '')
+  const replying = replyTo && replyTo.conversation_id === active ? replyTo : null
   const totalUnread = convs.reduce((n, c) => n + unread(c), 0)
   const onlineOf = (id: string) => f('online') && pres.showOnline && !!pres.online[id]
   const presenceText = (id: string) => {
@@ -1106,7 +1262,7 @@ export default function ChatShell() {
                 )}
               </header>
               {notice && <p className="bg-navy-900 px-3 py-1 text-center text-[11px] text-silver-500">{notice}</p>}
-              <div className="leaf-bg flex-1 space-y-2 overflow-y-auto p-4" onClick={() => setMenu(false)}>
+              <div className="leaf-bg flex-1 space-y-2 overflow-y-auto overflow-x-hidden p-4" onClick={() => setMenu(false)}>
                 {serverThread.length >= 30 && active && !oldDone[active] && (
                   <button onClick={loadOlder} disabled={loadingOld} className="mx-auto block text-xs text-gold-200 underline">
                     {loadingOld ? 'Loading...' : 'Load older messages'}
@@ -1119,17 +1275,26 @@ export default function ChatShell() {
                   const counts: Record<string, number> = {}
                   Object.values(reactions[m.id] ?? {}).forEach((e) => { if (e) counts[e] = (counts[e] ?? 0) + 1 })
                   const myReact = me ? reactions[m.id]?.[me] : ''
+                  const original = m.reply_to ? msgs.find((x) => x.id === m.reply_to) ?? quoted[m.reply_to] : undefined
                   return (
-                    <div key={m.id} className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
+                    <SwipeRow key={m.id} id={`msg-${m.id}`} mine={mine} disabled={!canReply || !!m.deleted_at || !!m._pending}
+                      onReply={() => startReply(m)} className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
                       <div onClick={() => !m.deleted_at && !m._pending && setSel(sel === m.id ? null : m.id)}
                         onDoubleClick={() => f('reactions') && react(m, QUICK)}
-                        className={`max-w-[80%] touch-manipulation px-4 py-2 ${mine ? 'bubble-mine' : 'bubble-other'}`}>
+                        className={`max-w-[80%] px-4 py-2 ${mine ? 'bubble-mine' : 'bubble-other'} ${flash === m.id ? 'ring-4 ring-gold-400' : ''}`}>
                         {m.deleted_at ? (
                           <p className="italic opacity-70">Message deleted</p>
                         ) : (
                           <>
+                            {m.reply_to && (
+                              <button type="button" onClick={(e) => { e.stopPropagation(); showOriginal(m.reply_to as string) }}
+                                className="mb-1 block w-full min-w-[9rem] rounded-lg border-l-4 border-current bg-black/10 px-2 py-1 text-left text-xs">
+                                <span className="block font-semibold">{whoSent(original)}</span>
+                                <span className="line-clamp-2 break-words opacity-80">{preview(original)}</span>
+                              </button>
+                            )}
                             {m.attachment_path && <Attach path={m.attachment_path} type={m.attachment_type} />}
-                            {m.body ? <Body text={m.body} /> : null}
+                            {m.body === QUICK ? <p className="text-5xl leading-tight">{m.body}</p> : m.body ? <Body text={m.body} /> : null}
                           </>
                         )}
                         <p className="mt-1 flex items-center justify-end gap-1 text-[10px] opacity-80">
@@ -1157,23 +1322,35 @@ export default function ChatShell() {
                           ))}
                         </div>
                       )}
-                      {sel === m.id && !m.deleted_at && (f('reactions') || mine) && (
+                      {sel === m.id && !m.deleted_at && (f('reactions') || mine || canReply) && (
                         <div className="mt-1 flex flex-wrap items-center gap-3 rounded-full bg-navy-800 px-3 py-1">
                           {f('reactions') && EMOJIS.map((e) => (
                             <button key={e} onClick={() => react(m, e)} className="text-xl">{e}</button>
                           ))}
+                          {canReply && (
+                            <button onClick={() => startReply(m)} className="text-xs font-semibold text-gold-200 underline">Reply</button>
+                          )}
                           {mine && (
                             <button onClick={() => deleteMsg(m)} className="text-xs text-red-300 underline">Delete for everyone</button>
                           )}
                         </div>
                       )}
-                    </div>
+                    </SwipeRow>
                   )
                 })}
                 <div ref={bottom} />
               </div>
 
               {checking && <p className="bg-navy-900 px-3 py-1 text-center text-xs text-gold-200">Checking the photo...</p>}
+              {replying && (
+                <div className="flex items-center gap-3 border-t border-navy-700 bg-navy-900 px-3 pt-2">
+                  <span className="min-w-0 flex-1 border-l-4 border-gold-400 pl-2 text-xs">
+                    <span className="block font-semibold text-gold-200">Replying to {replying.sender_id === me ? 'yourself' : whoSent(replying)}</span>
+                    <span className="block truncate text-silver-300">{preview(replying)}</span>
+                  </span>
+                  <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply" className="px-2 text-2xl leading-none text-silver-300">&times;</button>
+                </div>
+              )}
               {recording ? (
                 <div className="flex items-center gap-3 border-t border-navy-700 bg-navy-900 p-3">
                   <span className="flex-1 text-sm text-gold-200">Recording {recSec}s / {MAX_VOICE_SECONDS}s</span>
@@ -1190,16 +1367,22 @@ export default function ChatShell() {
                     <button type="button" aria-label="Send a photo" onClick={() => fileRef.current?.click()}
                       className="grid h-12 w-12 place-items-center rounded-full bg-navy-800 text-xl">&#128247;</button>
                   )}
-                  <input className="field min-w-0 flex-1" value={text} onChange={(e) => setText(e.target.value)}
+                  <input ref={inputRef} className="field min-w-0 flex-1" value={text} onChange={(e) => setText(e.target.value)}
                     placeholder="Type a message" enterKeyHint="send" maxLength={4000} />
                   {text.trim() ? (
                     <button aria-label="Send" className="grid h-12 w-12 place-items-center rounded-full bg-gradient-to-b from-gold-200 to-gold-400 text-navy-950 active:scale-95">
                       <PlaneIcon />
                     </button>
-                  ) : f('voice') ? (
-                    <button type="button" aria-label="Record a voice message" onClick={startRec}
-                      className="grid h-12 w-12 place-items-center rounded-full bg-navy-800 text-xl">&#127908;</button>
-                  ) : null}
+                  ) : (
+                    <>
+                      {f('voice') && (
+                        <button type="button" aria-label="Record a voice message" onClick={startRec}
+                          className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-navy-800 text-xl">&#127908;</button>
+                      )}
+                      <button type="button" aria-label="Send a rose" onClick={() => sendText(QUICK)}
+                        className="grid h-12 w-10 shrink-0 place-items-center text-3xl transition-transform active:scale-125">{QUICK}</button>
+                    </>
+                  )}
                 </form>
               )}
             </>
