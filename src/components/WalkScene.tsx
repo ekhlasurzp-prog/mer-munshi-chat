@@ -128,7 +128,7 @@ function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
     const s: V = [sh[0] + (front ? 1 : -2), sh[1] + 6]
     const swing = Math.sin((p.phase + offset) * Math.PI * 2) * walk
     const late = Math.sin((p.phase + offset - 0.07) * Math.PI * 2) * walk // the forearm trails the upper arm
-    let hand: V = [s[0] + late * 15 + 2, s[1] + 41 - Math.max(0, late) * 8 - Math.abs(swing) * 2]
+    let hand: V = [s[0] + late * 15 + 2, s[1] + 45.8 - Math.max(0, late) * 10 - Math.abs(swing) * 2.5]
     if (front && p.act === 'bag') hand = [s[0] + 5 + swing * 4, s[1] + 40]
     if (front && (p.act === 'phone' || p.act === 'sit')) hand = mix(hand, [sh[0] + 17, sh[1] + 17], busy)
     if (p.act === 'paper') hand = mix(hand, [sh[0] + (front ? 20 : 16), sh[1] + (front ? 18 : 12)], busy)
@@ -431,9 +431,12 @@ function paintCity(g: G) {
   // air between the camera and the street: less contrast than the people in front
   g.globalCompositeOperation = 'source-atop'
   const air = g.createLinearGradient(0, 60, 0, HORIZON)
-  air.addColorStop(0, 'rgba(188,210,240,.14)'); air.addColorStop(1, 'rgba(232,226,218,.22)')
+  air.addColorStop(0, 'rgba(182,206,240,.3)'); air.addColorStop(1, 'rgba(226,228,232,.36)')
   box(g, 0, 0, CITY, HORIZON, air)
   g.globalCompositeOperation = 'source-over'
+}
+function soften(img: HTMLCanvasElement, blur: number) {
+  return sheet(img.width, img.height, 1, (g) => { g.filter = `blur(${blur}px)`; g.drawImage(img, 0, 0) })
 }
 function paintSkyline(g: G) {
   const r = seeded(19)
@@ -620,7 +623,10 @@ function tree(g: G, art: Art, x: number, y: number, kind: number, t: number) {
   // a twig with a bird on it, clear of the leaves
   const side = kind === 1 ? -1 : 1, bx = x + side * 25, by = y - 52 + Math.sin(t * 1.3 + kind) * 0.7 * wind
   bone(g, [x + side * 2, y - 40], [bx + side * 9, by], 2, 0.8, bark)
-  g.drawImage(art.leaves[kind][3], bx + side * 2, by - 10, 22, 17) // leaves at the end of the twig
+  for (let i = 0; i < 7; i++) { // single leaves growing from the end of the twig
+    const lx = bx + side * (2 + i * 1.2), ly = by + (i % 2 ? -2.2 : 1.8) + Math.sin(t * 2.3 + i) * 0.4 * wind
+    oval(g, lx, ly, 2.5, 1.2, LEAF[kind][i % 2 ? 2 : 1], side * (i % 2 ? -0.6 : 0.6))
+  }
   perched(g, bx, by + 0.5, t, kind * 2 + 1, side === 1 ? -1 : 1)
 }
 
@@ -760,7 +766,7 @@ export default function WalkScene(props: Props) {
     let frames = 0, spent = 0
     c.width = W * dpr; c.height = H * dpr
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
-    const art: Art = { sky: sheet(CITY, H, dpr, paintSkyline), city: sheet(CITY, H, dpr, paintCity), road: sheet(ROAD, H, dpr, paintRoad),
+    const art: Art = { sky: sheet(CITY, H, dpr, paintSkyline), city: soften(sheet(CITY, H, dpr, paintCity), 0.5 * dpr), road: sheet(ROAD, H, dpr, paintRoad),
       clouds: [cloud(3, 300, 135), cloud(11, 300, 135), cloud(29, 300, 135)],
       leaves: [0, 1, 2].map((k) => [0, 1, 2, 3, 4, 5].map((v) => bunch(k, v, dpr))),
       grade: sheet(W, H, dpr, paintGrade), heaven: sheet(W, H, dpr, paintHeaven),
