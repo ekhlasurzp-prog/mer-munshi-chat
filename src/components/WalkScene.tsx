@@ -40,8 +40,10 @@ type G = CanvasRenderingContext2D
 type V = [number, number]
 type Pose = {
   x: number; dir: 1 | -1; look: Look; t: number; phase: number; walk: number
-  hug: number; bow: number; shake: number; nod: number; wave: number; talk: boolean; phone?: boolean
+  hug: number; bow: number; shake: number; nod: number; wave: number; talk: boolean; act?: Act; busy?: number; sit?: number
 }
+// What a person is busy with. "busy" goes from 1 to 0 when they look up to answer.
+type Act = 'stroll' | 'phone' | 'paper' | 'tea' | 'bag' | 'sit'
 
 const mix = (a: V, b: V, k: number): V => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]
 const smooth = (k: number) => { const x = Math.max(0, Math.min(1, k)); return x * x * (3 - 2 * x) }
@@ -96,14 +98,16 @@ function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
   const breathe = Math.sin(p.t * 2.2) * 0.5 * (1 - walk)
   // legs stay almost straight, so the body is carried tall
   const height = 67.6 * (1 - walk) + walk * (66.3 - Math.cos(p.phase * Math.PI * 4) * 0.9)
-  const hip: V = [0, GROUND - 4 - height]
+  const sit = p.sit ?? 0, busy = p.busy ?? 0
+  const reading = (p.act === 'phone' || p.act === 'paper' || p.act === 'sit') ? busy : 0
+  const hip: V = [-sit * 4, GROUND - 4 - (height * (1 - sit) + 33 * sit)]
   const lean = walk * 0.8 + hug * 5 // back straight, chest out
   const sh: V = [hip[0] + lean, hip[1] - 43 + breathe]
   g.save(); g.translate(p.x, 0); g.scale(p.dir, 1)
 
   const leg = (offset: number, far: boolean) => {
     const [fx, fy] = foot(p.phase + offset)
-    const target: V = [hip[0] * (1 - walk) + (fx * walk) + (far ? -3 : 3) * (1 - walk), GROUND - 4 + fy * walk]
+    const target: V = [(hip[0] * (1 - walk) + (fx * walk) + (far ? -3 : 3) * (1 - walk)) * (1 - sit) + (far ? 20 : 27) * sit, GROUND - 4 + fy * walk]
     const [knee, end] = joint(hip, target, THIGH, SHIN, -1)
     const cloth = far ? shade(look.pants, -0.28) : look.pants
     bone(g, hip, knee, 7, 4.9, cloth)
@@ -120,7 +124,13 @@ function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
     const s: V = [sh[0] + (front ? 1 : -2), sh[1] + 6]
     const swing = Math.sin((p.phase + offset) * Math.PI * 2) * walk
     let hand: V = [s[0] + swing * 15 + 2, s[1] + 41 - Math.abs(swing) * 5]
-    if (front && p.phone) hand = [sh[0] + 17, sh[1] + 17]
+    if (front && p.act === 'bag') hand = [s[0] + 5 + swing * 4, s[1] + 40]
+    if (front && (p.act === 'phone' || p.act === 'sit')) hand = mix(hand, [sh[0] + 17, sh[1] + 17], busy)
+    if (p.act === 'paper') hand = mix(hand, [sh[0] + (front ? 20 : 16), sh[1] + (front ? 18 : 12)], busy)
+    if (front && p.act === 'tea') { // sips now and then
+      const sip = Math.pow(Math.max(0, Math.sin(p.t * 1.5)), 3)
+      hand = mix(hand, mix([sh[0] + 17, sh[1] + 22], [sh[0] + 13, sh[1] - 8], sip), busy)
+    }
     if (front && p.wave) hand = mix(hand, [s[0] + 28, s[1] + 8 + Math.sin(p.t * 7) * 2.5], p.wave)
     // a little hand movement while speaking
     if (front && p.talk && !walk) hand = mix(hand, [s[0] + 17, s[1] + 24 + Math.sin(p.t * 5) * 3], 0.7 * (1 - Math.max(bow, hug)))
@@ -136,7 +146,25 @@ function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
     if (look.suit) bone(g, mix(elbow, end, 0.82), mix(elbow, end, 0.92), 3.2, 3.2, '#f4f6fb')
     const a = Math.atan2(end[1] - elbow[1], end[0] - elbow[0])
     const palm: V = [end[0] + Math.cos(a) * 3, end[1] + Math.sin(a) * 3]
-    if (front && p.phone) { g.save(); g.translate(palm[0] + 2, palm[1] - 4); g.rotate(0.35); g.fillStyle = '#15171d'; g.fillRect(-2.2, -6, 4.4, 10); g.fillStyle = '#9fd0ff'; g.fillRect(-2.2, -5, 1.2, 8); g.restore() }
+    if (front && (p.act === 'phone' || p.act === 'sit') && busy > 0.3) {
+      g.save(); g.translate(palm[0] + 2, palm[1] - 4); g.rotate(0.35); g.fillStyle = '#15171d'; g.fillRect(-2.2, -6, 4.4, 10); g.fillStyle = '#9fd0ff'; g.fillRect(-2.2, -5, 1.2, 8); g.restore()
+    }
+    if (front && p.act === 'paper' && busy > 0.3) { // the newspaper is held by both hands
+      path(g, '#eee9dc', () => { g.moveTo(palm[0] - 2, palm[1] - 19); g.lineTo(palm[0] + 9, palm[1] - 22); g.lineTo(palm[0] + 10, palm[1] + 3); g.lineTo(palm[0] - 1, palm[1] + 6); g.closePath() })
+      for (let i = 0; i < 6; i++) line(g, [[palm[0] + 0.5, palm[1] - 15 + i * 3.4], [palm[0] + 8, palm[1] - 17 + i * 3.4]], i ? 0.6 : 1.8, '#6b6860')
+      oval(g, palm[0], palm[1], 3, 2.4, look.skin)
+    }
+    if (front && p.act === 'tea') {
+      path(g, '#f7f3ea', () => { g.moveTo(palm[0] - 1, palm[1] - 7); g.lineTo(palm[0] + 6, palm[1] - 7); g.lineTo(palm[0] + 5, palm[1] + 1); g.lineTo(palm[0], palm[1] + 1); g.closePath() })
+      g.fillStyle = '#b4532f'; g.fillRect(palm[0] - 0.4, palm[1] - 4.5, 5.8, 2.6)
+      for (let i = 0; i < 2; i++) { const f = (p.t * 0.6 + i * 0.5) % 1; oval(g, palm[0] + 2.5 + Math.sin(f * 7) * 2, palm[1] - 9 - f * 13, 1.4 + f * 2, 1.4 + f * 2, `rgba(255,255,255,${0.45 * (1 - f)})`) }
+    }
+    if (front && p.act === 'bag') {
+      line(g, [[end[0] - 4, end[1] + 11], [end[0], end[1] + 3], [end[0] + 5, end[1] + 11]], 1.2, '#3b2b20')
+      path(g, '#b78a55', () => g.roundRect(end[0] - 8, end[1] + 10, 17, 17, 2))
+      g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(end[0] - 8, end[1] + 10, 5, 17)
+      oval(g, end[0] - 1, end[1] + 10, 3.4, 2.6, '#4f8a3c'); oval(g, end[0] + 4, end[1] + 10, 2.6, 2.4, '#c7432f')
+    }
     oval(g, palm[0], palm[1], 4.6, 3, look.skin, a)
     line(g, [palm, [palm[0] + Math.cos(a - 0.9) * 4.4, palm[1] + Math.sin(a - 0.9) * 4.4]], 1.9, look.skin) // thumb
     line(g, [[palm[0] + Math.cos(a) * 1, palm[1] + Math.sin(a) * 1], [palm[0] + Math.cos(a) * 4, palm[1] + Math.sin(a) * 4]], 0.6, shade(look.skin, -0.3))
@@ -170,8 +198,8 @@ function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
       oval(g, hip[0] + 7, hip[1] - 6, 1.3, 1.3, shade(look.top, 0.4))
     }
     // head
-    const hx = sh[0] + 1 + p.shake * 2.6 + bow * 1 + hug * 2 + (p.phone ? 2 : 0)
-    const hy = sh[1] - 18 + (p.phone ? 3 : 0) + bow * 2.5 + Math.abs(p.nod) * 2.5 // chin up; lowered only a little for salam
+    const hx = sh[0] + 1 + p.shake * 2.6 + bow * 1 + hug * 2 + reading * 2
+    const hy = sh[1] - 18 + reading * 3 + bow * 2.5 + Math.abs(p.nod) * 2.5 // chin up; lowered only a little for salam
     const turn = p.shake * 2.2
     const cloth2 = look.orna ?? look.top
     g.save(); g.translate(hx, hy + 8); g.scale(0.9, 0.9); g.translate(-hx, -hy - 8) // adult proportions
@@ -224,7 +252,7 @@ function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
       g.quadraticCurveTo(hx + 4, hy - 10, hx - 1, hy - 7); g.quadraticCurveTo(hx - 5, hy - 5, hx - 6, hy + 1)
     })
     if (look.head !== 'hijab') for (let i = 0; i < 4; i++) // strands of hair catching light
-      line(g, [[hx - 10 + i * 2, hy - 3 - i * 2.4], [hx - 5 + i * 3, hy - 11 - i * 1.3], [hx + 2 + i * 2.4, hy - 14 + i * 0.8]], 0.45, 'rgba(255,226,190,.28)')
+      line(g, [[hx - 10 + i * 2, hy - 3 - i * 2.4], [hx - 5 + i * 3, hy - 11 - i * 1.3], [hx + 2 + i * 2.4, hy - 14 + i * 0.8]], 0.35, 'rgba(255,226,190,.15)')
     if (look.head === 'cap') path(g, '#f6f7fa', () => { g.ellipse(hx - 1, hy - 10, 10.5, 7, -0.12, Math.PI, Math.PI * 2) })
     g.restore()
     // sunlight along the side that faces the sun
@@ -280,6 +308,9 @@ function glass(g: G, x: number, y: number, w: number, h: number, r: () => number
 function window_(g: G, x: number, y: number, w: number, h: number, frame: string, r: () => number) {
   box(g, x - 1.5, y - 1.5, w + 3, h + 3, frame)
   glass(g, x, y, w, h, r)
+  const inside = r() // curtains and blinds differ from window to window
+  if (inside < 0.22) box(g, x, y, w * 0.4, h, ['#d9c7a8', '#b9665a', '#e9e4da'][Math.floor(inside * 13.6)])
+  else if (inside > 0.84) box(g, x, y, w, h * (inside - 0.5), '#cfc9bb')
   line(g, [[x + w / 2, y], [x + w / 2, y + h]], 0.8, frame)
   box(g, x - 2.5, y + h + 1.5, w + 5, 2, '#d9d2c4')          // sill
   box(g, x - 1.5, y + h + 3.5, w + 3, 1.5, 'rgba(0,0,0,.18)') // its shadow
@@ -333,6 +364,14 @@ function building(g: G, x: number, w: number, h: number, kind: number, r: () => 
   }
   if (kind !== 3 && r() < 0.8) { const ay = top + 27 + r() * 30; box(g, x + w - 12, ay, 9, 6, '#d5d8da'); box(g, x + w - 11, ay + 2, 7, 0.8, '#7d838a'); box(g, x + w - 12, ay + 6, 9, 1.5, 'rgba(0,0,0,.25)') }
   if (r() < 0.5) { box(g, x + 8, top - 15, 13, 11, '#5b6470'); box(g, x + 8, top - 15, 13, 2, '#8a939e'); line(g, [[x + 28, top - 4], [x + 28, top - 22]], 0.8, '#4a505c') }
+  if (r() < 0.65) { // rain pipe
+    const px = x + 2 + (r() < 0.5 ? 0 : w - 7)
+    box(g, px, top + 3, 2, h - 36, '#6f7276'); box(g, px + 2, top + 3, 1, h - 36, 'rgba(0,0,0,.22)')
+    for (let y = top + 10; y < HORIZON - 36; y += 22) box(g, px - 0.8, y, 3.6, 2, '#4d5055')
+  }
+  path(g, shade(base, -0.42), () => { g.moveTo(x, top); g.lineTo(x - 7, top + 7); g.lineTo(x - 7, HORIZON); g.lineTo(x, HORIZON); g.closePath() })
+  for (let y = top + 16; y < HORIZON - 40; y += 21) path(g, 'rgba(170,205,240,.55)', () => { g.moveTo(x - 5.5, y + 2.5); g.lineTo(x - 2, y - 1); g.lineTo(x - 2, y + 9); g.lineTo(x - 5.5, y + 12.5); g.closePath() })
+  box(g, x, HORIZON - 5, w, 5, 'rgba(10,10,20,.3)') // darker where the wall meets the ground
   // roof line
   box(g, x - 2, top - 4, w + 4, 5, '#cfc7b6'); box(g, x - 2, top + 1, w + 4, 2, 'rgba(0,0,0,.22)')
   box(g, x - 2, top - 4, w + 4, 1.2, '#fff3d4')
@@ -359,7 +398,7 @@ function paintCity(g: G) {
   while (x < CITY) {
     const w = Math.min(CITY - x, 54 + Math.floor(r() * 28))
     if (w < 40) break
-    building(g, x + 1, w - 3, 96 + Math.floor(r() * 62), [0, 1, 3, 2, 4, 1, 0, 3][i++ % 8], r)
+    building(g, x + 8, w - 10, 96 + Math.floor(r() * 62), [0, 1, 3, 2, 4, 1, 0, 3][i++ % 8], r)
     x += w
   }
   // air between the camera and the street: less contrast than the people in front
@@ -371,6 +410,10 @@ function paintCity(g: G) {
 }
 function paintSkyline(g: G) {
   const r = seeded(19)
+  // farthest towers, almost lost in the air, and everything far away slightly out of focus
+  g.filter = 'blur(1.1px)'
+  for (let x = 12; x < CITY - 30; x += 58) box(g, x, HORIZON - 125 - r() * 70, 27, 200, 'rgba(176,196,226,.6)')
+  g.filter = 'blur(0.5px)'
   for (let x = 0; x < CITY; x += 45) {
     const h = 90 + r() * 100
     box(g, x + 2, HORIZON - h, 38, h, r() < 0.5 ? '#aabdd8' : '#bbcce2')
@@ -392,7 +435,23 @@ function paintRoad(g: G) {
     const y = y0 + r() * (H - y0 - 1), size = 0.5 + r() * 1.2 * ((y - y0) / (H - y0) + 0.3)
     box(g, r() * (ROAD - 2), y, size, size * 0.8, ['#787a82', '#1d1e22', '#5f6068', '#9a968c', '#232428'][i % 5])
   }
-  for (let x = 0; x < ROAD; x += 72) box(g, x + 10, H - 10, 38, 3.2, 'rgba(244,240,222,.85)')
+  // tyre marks, repaired patches, cracks and a drain
+  for (const y of [y0 + 9, H - 22]) box(g, 0, y, ROAD, 4.5, 'rgba(8,8,10,.2)')
+  for (const [px, py, pw] of [[46, y0 + 6, 38], [214, H - 19, 52]]) path(g, 'rgba(18,19,23,.5)', () => { g.moveTo(px, py); g.lineTo(px + pw, py + 1); g.lineTo(px + pw - 4, py + 9); g.lineTo(px + 3, py + 8); g.closePath() })
+  for (let c = 0; c < 5; c++) {
+    let cx = 25 + c * 68 + r() * 20, cy = y0 + 3 + r() * 10
+    const pts: V[] = [[cx, cy]]
+    for (let i = 0; i < 6; i++) { cx += r() * 10 - 3; cy += r() * 5; pts.push([cx, Math.min(H - 2, cy)]) }
+    line(g, pts, 0.8, 'rgba(8,8,10,.7)'); line(g, pts.map(([a, b]) => [a + 0.8, b + 0.5] as V), 0.5, 'rgba(190,190,190,.22)')
+  }
+  box(g, 150, top + 19, 22, 5, '#15161a')
+  for (let x = 152; x < 171; x += 4) box(g, x, top + 19.5, 1.6, 4, '#6d7077')
+  for (let x = 0; x < ROAD; x += 72) {
+    box(g, x + 10, H - 10, 38, 3.2, 'rgba(244,240,222,.85)')
+    for (let i = 0; i < 9; i++) box(g, x + 10 + r() * 37, H - 10 + r() * 2.6, 1, 0.6, 'rgba(45,46,52,.6)') // worn paint
+  }
+  // pavement stones are never all the same colour
+  for (let x = 0; x < ROAD; x += 18) box(g, x + 4, top + 2, 13, 10, r() < 0.5 ? `rgba(90,70,50,${r() * 0.22})` : `rgba(255,250,235,${r() * 0.25})`)
 }
 
 // Soft noise, used to shape the clouds
@@ -431,7 +490,7 @@ const FLYERS: Flyer[] = [
   { y: 50, size: 0.38, speed: -5, start: 420, beat: 11, glide: 0.53 },
 ]
 function flyingBird(g: G, f: Flyer, t: number) {
-  const x = mod(f.start + t * f.speed, 500) - 70
+  const x = mod(f.start + t * f.speed + Math.sin(t * 0.5 + f.start) * 11, 500) - 70 // speeds up and slows down
   const y = f.y + Math.sin(t * 0.6 + f.start) * 7
   const gliding = Math.sin(t * f.glide * 2 + f.start) > 0.25
   const wing = gliding ? -0.16 + Math.sin(t * 1.3 + f.start) * 0.07 : Math.sin(t * f.beat + f.start) * 0.9
@@ -479,13 +538,14 @@ const LEAF = [
 function bunch(kind: number, variant: number, dpr: number) {
   return sheet(46, 36, dpr, (g) => {
     const r = seeded(101 + kind * 17 + variant * 5), colors = LEAF[kind]
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0; i < 230; i++) {
       const a = r() * Math.PI * 2, d = Math.sqrt(r())
       const x = 23 + Math.cos(a) * d * 19, y = 18 + Math.sin(a) * d * 14
       const sunny = (x - 23) / 38 - (y - 18) / 24 + r() * 0.7 // upper right faces the sun
       const c = colors[Math.max(0, Math.min(3, Math.floor((sunny + 0.35) * 3)))]
-      const len = kind === 1 ? 2.4 : 3.2
-      oval(g, x, y, len, len * 0.46, c, r() * Math.PI)
+      const len = kind === 1 ? 1.9 : 2.5, turn = r() * Math.PI
+      oval(g, x - 0.7, y + 0.9, len, len * 0.46, 'rgba(8,26,14,.45)', turn) // shade cast on the leaf below
+      oval(g, x, y, len, len * 0.46, c, turn)
     }
   })
 }
@@ -503,7 +563,9 @@ const CROWNS = [crown(0), crown(1), crown(2)]
 function tree(g: G, art: Art, x: number, y: number, kind: number, t: number) {
   const wind = 0.7 + 0.5 * Math.sin(t * 0.37 + kind * 2) + 0.25 * Math.sin(t * 1.1 + kind)
   // dappled shade on the pavement
-  for (let i = 0; i < 16; i++) oval(g, x - 30 + Math.sin(i * 2.7) * 27 + Math.sin(t * 1.2 + i) * wind, y + 3 + Math.cos(i * 1.9) * 5, 8 - (i % 4), 2.2, 'rgba(20,30,20,.16)')
+  softSpot(g, x - 30, y + 3, 52, 9, 0.34)
+  for (let i = 0; i < 12; i++) oval(g, x - 34 + Math.sin(i * 2.7) * 27 + Math.sin(t * 1.2 + i) * wind, y + 3 + Math.cos(i * 1.9) * 5, 7 - (i % 4), 1.9, 'rgba(20,30,20,.18)') // dappled shade
+  softSpot(g, x, y + 1, 11, 3.5, 0.6)
   const bark = '#5d4331'
   bone(g, [x, y], [x + 1, y - 46], 4.6, 3.2, bark)
   CROWNS[kind].forEach((c, i) => {
@@ -539,12 +601,12 @@ function tree(g: G, art: Art, x: number, y: number, kind: number, t: number) {
 
 // People further back: their own pace, some in pairs, some on the phone, two stopped for a chat
 const ELDER: Look = { g: 'm', skin: '#b07a58', hair: '#c9c6c2', top: '#8b8f98', pants: '#4a4540', head: 'cap', beard: true }
-type Passer = { x: number; v: number; s: number; y: number; look: Look; mode?: 'phone' | 'chat' | 'gaze' }
+type Passer = { x: number; v: number; s: number; y: number; look: Look; mode?: 'chat' | 'gaze'; act?: Act }
 const PASSERS: Passer[] = [
-  { x: 20, v: 22, s: 0.58, y: 11, look: MEN[0] }, { x: 34, v: 22, s: 0.55, y: 9, look: WOMEN[1] },
-  { x: 210, v: -15, s: 0.56, y: 7, look: ELDER }, { x: 330, v: -27, s: 0.6, y: 13, look: WOMEN[2], mode: 'phone' },
+  { x: 20, v: 22, s: 0.58, y: 11, look: MEN[0], act: 'bag' }, { x: 34, v: 22, s: 0.55, y: 9, look: WOMEN[1] },
+  { x: 210, v: -15, s: 0.56, y: 7, look: ELDER, act: 'tea' }, { x: 330, v: -27, s: 0.6, y: 13, look: WOMEN[2], act: 'phone' },
   { x: 430, v: 0, s: 0.52, y: 3, look: MEN[3], mode: 'chat' }, { x: 449, v: 0, s: 0.52, y: 3.2, look: WOMEN[3], mode: 'chat' },
-  { x: 540, v: 17, s: 0.54, y: 5, look: MEN[2], mode: 'gaze' }, { x: 120, v: -19, s: 0.4, y: 6, look: WOMEN[0] },
+  { x: 540, v: 17, s: 0.54, y: 5, look: MEN[2], mode: 'gaze' }, { x: 300, v: 0, s: 0.52, y: 2, look: WOMEN[0], act: 'sit' }, { x: 120, v: -19, s: 0.4, y: 6, look: WOMEN[0] },
   { x: 134, v: -19, s: 0.55, y: 5.8, look: MEN[1] },
 ].sort((a, b) => a.y - b.y) as Passer[]
 function passers(g: G, far: number, t: number) {
@@ -555,10 +617,11 @@ function passers(g: G, far: number, t: number) {
     const ground = HORIZON + q.y
     g.save(); g.translate(x, ground); g.scale(q.s, q.s); g.translate(-x, -GROUND)
     groundShadow(g, x)
+    if (q.act === 'sit') bench(g, x, dir)
     const person_: Pose = {
       x, dir, look: q.look, t: t + i * 1.9, phase: Math.abs(q.v) * t / (60 * q.s) + i * 0.31, walk: q.v ? 1 : 0,
       hug: 0, bow: 0, nod: q.mode === 'chat' ? Math.max(0, Math.sin(t * 2 + i * 3)) * 0.6 : 0, wave: 0,
-      shake: q.mode === 'gaze' ? Math.sin(t * 0.8) : 0, phone: q.mode === 'phone',
+      shake: q.mode === 'gaze' ? Math.sin(t * 0.8) : 0, act: q.act, busy: 1, sit: q.act === 'sit' ? 1 : 0,
       talk: q.mode === 'chat' && Math.sin(t * 0.9) * (i % 2 ? 1 : -1) > 0,
     }
     for (const layer of ['back', 'body', 'front'] as const) person(g, person_, layer)
@@ -566,7 +629,7 @@ function passers(g: G, far: number, t: number) {
   })
 }
 
-type Art = { sky: HTMLCanvasElement; city: HTMLCanvasElement; road: HTMLCanvasElement; clouds: HTMLCanvasElement[]; leaves: HTMLCanvasElement[][] }
+type Art = { sky: HTMLCanvasElement; city: HTMLCanvasElement; road: HTMLCanvasElement; clouds: HTMLCanvasElement[]; leaves: HTMLCanvasElement[][]; grade: HTMLCanvasElement }
 function slide(g: G, img: HTMLCanvasElement, width: number, offset: number, top = 0, bottom = H) {
   const k = img.height / H
   for (let x = -mod(offset, width); x < W; x += width) g.drawImage(img, 0, top * k, img.width, (bottom - top) * k, x, top, width + 0.5, bottom - top)
@@ -615,10 +678,38 @@ function street(g: G, art: Art, far: number, t: number) {
   oval(g, 0, 0, 120, 120, shine as unknown as string)
   g.restore()
 }
-// Long soft shadow falling away from the sun
+// One sun, high on the right: every shadow is soft, darkest where something touches the ground, and falls to the left
+function softSpot(g: G, x: number, y: number, rx: number, ry: number, a: number) {
+  g.save(); g.translate(x, y); g.scale(rx, ry)
+  const fade = g.createRadialGradient(0, 0, 0, 0, 0, 1)
+  fade.addColorStop(0, `rgba(6,8,16,${a})`); fade.addColorStop(0.55, `rgba(6,8,16,${a * 0.65})`); fade.addColorStop(1, 'rgba(6,8,16,0)')
+  g.fillStyle = fade; g.fillRect(-1, -1, 2, 2)
+  g.restore()
+}
 function groundShadow(g: G, x: number, k = 1) {
-  oval(g, x - 16 * k, GROUND + 4 * k, 34 * k, 4.6 * k, 'rgba(8,10,18,.32)')
-  oval(g, x, GROUND + 2 * k, 14 * k, 3.4 * k, 'rgba(8,10,18,.35)')
+  softSpot(g, x - 24 * k, GROUND + 4 * k, 44 * k, 6.5 * k, 0.4)
+  softSpot(g, x + k, GROUND + 2 * k, 17 * k, 4 * k, 0.55)
+}
+function bench(g: G, x: number, dir: 1 | -1) {
+  g.save(); g.translate(x, 0); g.scale(dir, 1)
+  softSpot(g, -8, GROUND + 2, 44, 5, 0.4)
+  for (const bx of [-22, 8]) { line(g, [[bx, GROUND], [bx, GROUND - 32]], 3, '#2d3038'); line(g, [[bx + 12, GROUND], [bx + 10, GROUND - 32]], 3, '#2d3038') }
+  for (const [y, w] of [[-34, 5], [-48, 4], [-56, 4]]) {
+    const left = y === -34 ? -26 : -28, wide = y === -34 ? 50 : 12
+    g.fillStyle = '#8a5a34'; g.fillRect(left, GROUND + y, wide, w)
+    g.fillStyle = 'rgba(255,220,170,.45)'; g.fillRect(left, GROUND + y, wide, 1.2)
+  }
+  line(g, [[-22, GROUND - 32], [-24, GROUND - 58]], 3, '#2d3038')
+  g.restore()
+}
+// The same warm sunlight and gently darker corners over the whole picture
+function paintGrade(g: G) {
+  const warm = g.createRadialGradient(312, 34, 20, 312, 34, 340)
+  warm.addColorStop(0, 'rgba(255,205,120,.17)'); warm.addColorStop(1, 'rgba(255,205,120,0)')
+  box(g, 0, 0, W, H, warm)
+  const edge = g.createRadialGradient(W / 2, H * 0.55, H * 0.45, W / 2, H * 0.55, W * 0.72)
+  edge.addColorStop(0, 'rgba(10,18,40,0)'); edge.addColorStop(1, 'rgba(10,18,40,.3)')
+  box(g, 0, 0, W, H, edge)
 }
 
 export default function WalkScene(props: Props) {
@@ -636,12 +727,18 @@ export default function WalkScene(props: Props) {
     const art: Art = { sky: sheet(CITY, H, dpr, paintSkyline), city: sheet(CITY, H, dpr, paintCity), road: sheet(ROAD, H, dpr, paintRoad),
       clouds: [cloud(3, 300, 135), cloud(11, 300, 135), cloud(29, 300, 135)],
       leaves: [0, 1, 2].map((k) => [0, 1, 2].map((v) => bunch(k, v, dpr))),
+      grade: sheet(W, H, dpr, paintGrade),
     }
 
     type Step = 'idle' | 'walk' | 'ask' | 'no' | 'bye' | 'yes' | 'meet'
     let step: Step = 'idle', t = 0, clock = 0, far = 0, phase = 0, walk = 0, n = 0, told = false
     let npcX = W + 40, oldX = -200
     let npc = WOMEN[0], old = MEN[0]
+    // what the person ahead is doing; walkers come towards us at their own pace
+    const ACTS: Act[] = ['phone', 'stroll', 'paper', 'sit', 'bag', 'tea']
+    const TALL = [1, 0.95, 1.03, 0.97, 1.02, 0.96]
+    const walks = (a: Act) => a === 'stroll' || a === 'bag'
+    let npcPhase = 0, npcWalk = 0, oldPhase = 0, oldN = 0, deep = 0, busy = 1, sitting = 0
     const to = (s: Step) => { step = s; t = 0 }
     const pick = (): Look => {
       const L = live.current
@@ -656,9 +753,12 @@ export default function WalkScene(props: Props) {
       ({ x, dir, look, t: clock, phase: 0, walk: 0, hug: 0, bow: 0, shake: 0, nod: 0, wave: 0, talk: false })
 
     let raf = 0, last = performance.now()
+    // the movement is always worked out in equal small steps, so a slow phone does not make it jump
+    const STEP = 1 / 60
+    let pending = 0
     const frame = (now: number) => {
       const gap = (now - last) / 1000
-      const dt = Math.min(0.05, gap); last = now; t += dt; clock += dt
+      last = now; pending += Math.min(0.1, gap)
       // a phone that stays under about 40 pictures a second gets a slightly softer picture instead of a jerky one
       if (gap < 0.5) { spent += gap; frames++ }
       if (frames === 45) {
@@ -670,8 +770,11 @@ export default function WalkScene(props: Props) {
         frames = 0; spent = 0
       }
       const L = live.current
+      for (; pending >= STEP; pending -= STEP) {
+      const dt = STEP
+      t += dt; clock += dt
       if (!L.searching && !L.found) { if (step !== 'idle') { to('idle'); oldX = -200 } }
-      else if (step === 'idle') { npc = pick(); npcX = W + 30; told = false; to('walk') }
+      else if (step === 'idle') { npc = pick(); npcX = W + 30; told = false; busy = 1; sitting = ACTS[n % 6] === 'sit' ? 1 : 0; to('walk') }
 
       walk += ((step === 'walk' ? 1 : 0) - walk) * Math.min(1, dt * 7)
       // the ground moves exactly as fast as the foot that stands on it, so feet do not slide
@@ -682,15 +785,24 @@ export default function WalkScene(props: Props) {
         far += d; oldX -= d
         if (step === 'walk') {
           npcX -= d
+          if (walks(ACTS[n % 6])) { npcX -= 15 * dt; npcPhase += 15 * dt / 60 }
           if (npcX <= HERO_X + MEET) { npcX = HERO_X + MEET; to('ask') }
         }
       }
       if (step === 'ask' && t > 1.7) to(L.found && (!L.peer || npc.g === L.peer) ? 'yes' : 'no')
       if (step === 'no' && t > 1.5) to('bye')
-      if (step === 'bye' && t > 1) { old = npc; oldX = npcX; n++; npc = pick(); npcX = W + 40; to('walk') }
+      if (step === 'bye' && t > 1) { old = npc; oldX = npcX; oldN = n; oldPhase = npcPhase; deep = 0; n++; npc = pick(); npcX = W + 40; busy = 1; sitting = ACTS[n % 6] === 'sit' ? 1 : 0; to('walk') }
       if (step === 'yes' && t > 1.3) to('meet')
       if (step === 'meet' && t > 3.4 && !told) { told = true; L.onMet() }
 
+      // they stop what they are doing to answer, and stand up if they were sitting
+      const answering = step !== 'walk' && step !== 'idle'
+      busy += ((answering ? 0 : 1) - busy) * Math.min(1, dt * 5)
+      if (answering) sitting = Math.max(0, sitting - dt * 2.2)
+      npcWalk += ((step === 'walk' && walks(ACTS[n % 6]) ? 1 : 0) - npcWalk) * Math.min(1, dt * 7)
+      // whoever said no goes back to it; walkers carry on their way, passing behind us
+      if (oldX > -60 && walks(ACTS[oldN % 6])) { oldX -= 24 * dt; oldPhase += 24 * dt / 60; deep = Math.min(1, deep + dt * 2.5) }
+      }
       const same = npc.g === L.me
       const k = step === 'meet' ? smooth(t / 0.9) : 0
       const hug = same ? k : 0, bow = same ? 0 : k
@@ -706,6 +818,7 @@ export default function WalkScene(props: Props) {
         shake: step === 'no' ? Math.sin(t * 9) * (1 - smooth(t - 0.6)) : 0,
         nod: step === 'yes' ? Math.sin(t * 8) : 0,
         talk: ((step === 'no' || step === 'yes') && t < 1) || (step === 'meet' && !same && t > 1.9),
+        act: ACTS[n % 6], busy, sit: sitting, phase: npcPhase, walk: npcWalk,
       }
       if (step === 'idle') me.x = W / 2
 
@@ -713,10 +826,25 @@ export default function WalkScene(props: Props) {
       passers(g, far, clock)
       const near = step === 'idle' ? [me] : [them, me]
       for (const p of near) groundShadow(g, p.x)
-      if (oldX > -60 && step !== 'idle') groundShadow(g, oldX)
-      // the one who said no stays behind while our walker goes on
-      if (oldX > -60 && step !== 'idle') draw([still(oldX, -1, old)])
-      draw(near)
+      if (oldX > -60 && step !== 'idle') groundShadow(g, oldX, 0.95)
+      // people of slightly different heights
+      const sized = (p: Pose, k: number, back = 0) => {
+        g.save(); g.translate(p.x, GROUND - back * 10); g.scale(k, k); g.translate(-p.x, -GROUND)
+        draw([p])
+        g.restore()
+      }
+      if (step !== 'idle') {
+        const oldAct = ACTS[oldN % 6]
+        if (oldX > -60) {
+          if (oldAct === 'sit') bench(g, oldX, -1)
+          const moving = walks(oldAct)
+          sized({ ...still(oldX, -1, old), act: oldAct, busy: 1, sit: oldAct === 'sit' ? 1 : 0, phase: oldPhase, walk: moving ? 1 : 0 }, TALL[oldN % 6] * (1 - deep * 0.08), deep)
+        }
+        if (ACTS[n % 6] === 'sit') bench(g, npcX, -1)
+        sized(them, TALL[n % 6])
+      }
+      draw([me])
+      g.drawImage(art.grade, 0, 0, W, H)
 
       const pop = smooth(t * 5)
       if (step === 'ask') bubble(g, HERO_X, ASK[n % ASK.length], true, pop)
