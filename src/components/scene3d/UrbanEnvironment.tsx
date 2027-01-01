@@ -27,6 +27,8 @@ const BUILDINGS: BuildingSpec[] = [
   { x: 18.2, w: 7.0, h: 13.4, d: 6.4, kind: 'stone', awning: '#c9463d', balcony: false, signIdx: 1 },
 ]
 
+const GOODS_COLORS = ['#d95f43', '#3b82c4', '#e3b341', '#4aa372', '#c4588a', '#f0e7d8']
+
 function Building({ spec, textures }: { spec: BuildingSpec; textures: UrbanTextureSet }) {
   const wallMap =
     spec.kind === 'brick' ? textures.brickMap : spec.kind === 'stone' ? textures.stoneMap : textures.plasterMap
@@ -35,6 +37,7 @@ function Building({ spec, textures }: { spec: BuildingSpec; textures: UrbanTextu
   const cols = Math.max(2, Math.floor((spec.w - 1.2) / 1.85))
   const zFront = -3.4
   const signTex = textures.shopSigns[spec.signIdx % textures.shopSigns.length]
+  const winW = spec.w - 2.2
 
   return (
     <group position={[spec.x, 0, zFront - spec.d / 2]}>
@@ -54,7 +57,7 @@ function Building({ spec, textures }: { spec: BuildingSpec; textures: UrbanTextu
         )}
       </mesh>
 
-      {/* Roof cornice + rooftop water tank & AC units (#55, #58, #64) */}
+      {/* Roof cornice + water tank + AC */}
       <mesh position={[0, spec.h + 0.18, 0]} castShadow>
         <boxGeometry args={[spec.w + 0.25, 0.36, spec.d + 0.25]} />
         <meshStandardMaterial color="#cfc7b6" roughness={0.75} />
@@ -68,20 +71,55 @@ function Building({ spec, textures }: { spec: BuildingSpec; textures: UrbanTextu
         <meshStandardMaterial color="#dcdad2" roughness={0.65} />
       </mesh>
 
-      {/* Ground-floor storefront with glowing warm interior + glass + Bengali sign (#9, #56, #57) */}
+      {/* Storefront frame */}
       <mesh position={[0, 1.65, spec.d / 2 + 0.02]} receiveShadow>
         <boxGeometry args={[spec.w - 0.3, 3.3, 0.08]} />
         <meshStandardMaterial color="#3c3029" roughness={0.8} />
       </mesh>
-      <mesh position={[-0.55, 1.45, spec.d / 2 + 0.07]}>
-        <planeGeometry args={[spec.w - 2.1, 2.2]} />
-        <meshStandardMaterial color="#6d8fb4" emissive="#4d3d28" emissiveIntensity={0.22} roughness={0.12} metalness={0.55} />
-      </mesh>
-      <mesh position={[spec.w / 2 - 0.9, 1.25, spec.d / 2 + 0.07]}>
+
+      {/* Prompt #56: Real shop interior with warm lit wall, shelves, goods & counter behind reflective glass */}
+      <group position={[-0.55, 1.45, spec.d / 2 + 0.06]}>
+        <mesh position={[0, 0, -0.02]}>
+          <planeGeometry args={[winW, 2.2]} />
+          <meshStandardMaterial color="#e6d6bc" emissive="#ffd99e" emissiveIntensity={0.28} roughness={0.9} />
+        </mesh>
+        {/* Wooden counter & shelves */}
+        <mesh position={[0, -0.78, 0.02]}>
+          <boxGeometry args={[winW - 0.3, 0.45, 0.08]} />
+          <meshStandardMaterial color="#734c2e" roughness={0.75} />
+        </mesh>
+        {[0.1, 0.58].map((sy, si) => (
+          <group key={si} position={[0, sy, 0.01]}>
+            <mesh>
+              <boxGeometry args={[winW - 0.4, 0.05, 0.08]} />
+              <meshStandardMaterial color="#593a24" roughness={0.8} />
+            </mesh>
+            {[-1.2, -0.7, -0.2, 0.3, 0.8, 1.2].map((gx, gi) => (
+              <mesh key={gi} position={[gx, 0.14, 0.02]}>
+                <boxGeometry args={[0.24, 0.22, 0.06]} />
+                <meshStandardMaterial color={GOODS_COLORS[(gi + si + spec.signIdx) % GOODS_COLORS.length]} roughness={0.6} />
+              </mesh>
+            ))}
+          </group>
+        ))}
+        {/* Reflective tinted storefront glass pane */}
+        <mesh position={[0, 0, 0.06]}>
+          <planeGeometry args={[winW, 2.2]} />
+          <meshStandardMaterial color="#87b2db" transparent opacity={0.34} roughness={0.08} metalness={0.72} />
+        </mesh>
+      </group>
+
+      {/* Shop door */}
+      <mesh position={[spec.w / 2 - 0.9, 1.25, spec.d / 2 + 0.08]}>
         <planeGeometry args={[1.05, 2.4]} />
         <meshStandardMaterial color="#6b4b32" roughness={0.6} />
       </mesh>
-      {/* Readable Bengali shop signboard (#57) */}
+      <mesh position={[spec.w / 2 - 1.26, 1.2, spec.d / 2 + 0.1]}>
+        <boxGeometry args={[0.04, 0.16, 0.04]} />
+        <meshStandardMaterial color="#d4b259" metalness={0.8} roughness={0.25} />
+      </mesh>
+
+      {/* Bengali shop signboard */}
       <mesh position={[0, 3.45, spec.d / 2 + 0.16]} castShadow>
         <boxGeometry args={[spec.w - 1.1, 0.72, 0.12]} />
         <meshStandardMaterial color="#2b303a" roughness={0.7} />
@@ -90,13 +128,14 @@ function Building({ spec, textures }: { spec: BuildingSpec; textures: UrbanTextu
         <planeGeometry args={[spec.w - 1.22, 0.62]} />
         <meshStandardMaterial map={signTex} roughness={0.5} />
       </mesh>
+
       {/* Awning */}
       <mesh position={[0, 2.88, spec.d / 2 + 0.42]} rotation={[0.38, 0, 0]} castShadow>
         <boxGeometry args={[spec.w - 0.15, 0.12, 0.92]} />
         <meshStandardMaterial color={spec.awning} roughness={0.75} />
       </mesh>
 
-      {/* Upper windows + balconies (#55) */}
+      {/* Upper windows + balconies */}
       {spec.kind !== 'glass' &&
         Array.from({ length: rows }).map((_, r) =>
           Array.from({ length: cols }).map((__, c) => {
@@ -265,7 +304,6 @@ export default function UrbanEnvironment({
     <>
       <DistantSkyline />
 
-      {/* Road with wet puddles (#45, #47) */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 4.6]} receiveShadow>
         <planeGeometry args={[180, 7.6]} />
         <meshStandardMaterial
@@ -301,7 +339,6 @@ export default function UrbanEnvironment({
               </mesh>
             ))}
 
-            {/* Roadside storm drains (#48) */}
             {[-10, 8].map((dx) => (
               <mesh key={`dr-${dx}`} rotation={[-Math.PI / 2, 0, 0]} position={[dx, -0.009, 1.1]}>
                 <planeGeometry args={[0.72, 0.36]} />

@@ -46,6 +46,8 @@ export interface UrbanTextureSet {
   cloudMap: THREE.CanvasTexture
   skinMaleMap: THREE.CanvasTexture
   skinFemaleMap: THREE.CanvasTexture
+  faceMaleMap: THREE.CanvasTexture
+  faceFemaleMap: THREE.CanvasTexture
   suitFabricMap: THREE.CanvasTexture
   tieMap: THREE.CanvasTexture
   abayaFrontMap: THREE.CanvasTexture
@@ -62,8 +64,7 @@ function makeSkinTexture(base: [number, number, number], r: () => number): THREE
   const [c, g] = makeCanvas(256, 256)
   g.fillStyle = `rgb(${base[0]},${base[1]},${base[2]})`
   g.fillRect(0, 0, 256, 256)
-  // Subtle natural subsurface warmth & pores (#28, #38)
-  for (let i = 0; i < 4000; i++) {
+  for (let i = 0; i < 3600; i++) {
     const x = r() * 256
     const y = r() * 256
     const d = Math.floor((r() - 0.5) * 14)
@@ -72,6 +73,117 @@ function makeSkinTexture(base: [number, number, number], r: () => number): THREE
     g.fillRect(x, y, 2, 2)
   }
   return toTexture(c, 1, 1, true)
+}
+
+// High-detail painted face UV map aligned to center front (+Z when head sphere rotated -PI/2 around Y)
+function makeFaceTexture(isMale: boolean, base: [number, number, number], r: () => number): THREE.CanvasTexture {
+  const [c, g] = makeCanvas(512, 512)
+  g.fillStyle = `rgb(${base[0]},${base[1]},${base[2]})`
+  g.fillRect(0, 0, 512, 512)
+
+  // Subtle skin pores & natural tone variation
+  for (let i = 0; i < 6000; i++) {
+    const d = Math.floor((r() - 0.5) * 12)
+    g.fillStyle = `rgba(${Math.min(255, base[0] + d)},${Math.max(0, base[1] + d)},${Math.max(0, base[2] + d)},0.22)`
+    g.fillRect(r() * 512, r() * 512, 2, 2)
+  }
+
+  // Soft cheek & nose-bridge warmth
+  for (const cx of [224, 288]) {
+    const ch = g.createRadialGradient(cx, 286, 2, cx, 286, 22)
+    ch.addColorStop(0, isMale ? 'rgba(175,92,68,0.22)' : 'rgba(205,112,102,0.24)')
+    ch.addColorStop(1, 'rgba(180,100,80,0)')
+    g.fillStyle = ch
+    g.fillRect(cx - 24, 262, 48, 48)
+  }
+
+  // Natural eye socket shading
+  for (const ex of [232, 280]) {
+    const es = g.createRadialGradient(ex, 250, 2, ex, 250, 18)
+    es.addColorStop(0, 'rgba(80,45,32,0.28)')
+    es.addColorStop(1, 'rgba(80,45,32,0)')
+    g.fillStyle = es
+    g.fillRect(ex - 20, 230, 40, 40)
+  }
+
+  // Nose bridge highlight & subtle nostril shadows
+  const nh = g.createLinearGradient(250, 248, 262, 294)
+  nh.addColorStop(0, 'rgba(255,232,210,0.20)')
+  nh.addColorStop(1, 'rgba(255,232,210,0.08)')
+  g.fillStyle = nh
+  g.fillRect(252, 248, 8, 42)
+  g.fillStyle = 'rgba(70,38,24,0.34)'
+  g.beginPath()
+  g.ellipse(249, 291, 4, 2.5, 0, 0, Math.PI * 2)
+  g.ellipse(263, 291, 4, 2.5, 0, 0, Math.PI * 2)
+  g.fill()
+
+  // Eyebrows matching Photo 1 (thicker natural) & Photo 2 (soft neat arch)
+  g.strokeStyle = '#1b1410'
+  g.lineCap = 'round'
+  g.lineWidth = isMale ? 5.2 : 3.6
+  g.beginPath()
+  g.moveTo(217, 234)
+  g.quadraticCurveTo(232, 227, 246, 232)
+  g.moveTo(266, 232)
+  g.quadraticCurveTo(280, 227, 295, 234)
+  g.stroke()
+
+  // Subtle upper lash contour
+  g.strokeStyle = '#18110e'
+  g.lineWidth = 2.4
+  g.beginPath()
+  g.moveTo(222, 248)
+  g.quadraticCurveTo(232, 243, 242, 249)
+  g.moveTo(270, 249)
+  g.quadraticCurveTo(280, 243, 290, 248)
+  g.stroke()
+
+  // Lips (soft calm expression matching both photos)
+  g.fillStyle = isMale ? '#8c5347' : '#a96b64'
+  g.beginPath()
+  g.moveTo(240, 318)
+  g.quadraticCurveTo(256, 312, 272, 318)
+  g.quadraticCurveTo(256, 329, 240, 318)
+  g.fill()
+  g.strokeStyle = 'rgba(58,28,22,0.45)'
+  g.lineWidth = 1.4
+  g.beginPath()
+  g.moveTo(241, 318)
+  g.quadraticCurveTo(256, 321, 271, 318)
+  g.stroke()
+
+  if (isMale) {
+    // Photo 1: Neat natural mustache & light chin beard/stubble
+    g.fillStyle = 'rgba(26,18,14,0.86)'
+    g.beginPath()
+    g.moveTo(235, 312)
+    g.quadraticCurveTo(256, 300, 277, 312)
+    g.quadraticCurveTo(256, 307, 235, 312)
+    g.fill()
+    for (let i = 0; i < 650; i++) {
+      const a = r() * Math.PI * 2
+      const rx = Math.cos(a) * (10 + r() * 24)
+      const ry = Math.sin(a) * (8 + r() * 18)
+      const px = 256 + rx
+      const py = 352 + ry
+      if (py > 328) {
+        g.fillStyle = `rgba(24,18,14,${0.32 + r() * 0.45})`
+        g.fillRect(px, py, 1.8, 2.2)
+      }
+    }
+    // Subtle jaw/sideburn shadow
+    for (let i = 0; i < 240; i++) {
+      g.fillStyle = 'rgba(28,20,16,0.22)'
+      g.fillRect(198 + r() * 14, 248 + r() * 90, 2, 2)
+      g.fillRect(300 + r() * 14, 248 + r() * 90, 2, 2)
+    }
+  }
+
+  const tex = toTexture(c, 1, 1, true)
+  tex.wrapS = THREE.ClampToEdgeWrapping
+  tex.wrapT = THREE.ClampToEdgeWrapping
+  return tex
 }
 
 function makeSignTexture(title: string, sub: string, bgHex: string, fgHex: string): THREE.CanvasTexture {
@@ -101,7 +213,7 @@ export function acquireUrbanTextures(): UrbanTextureSet {
 
   const r = mulberry32(4219)
 
-  // 1. Asphalt with aggregate stone, tyre tracks & subtle wet puddles (#45, #47)
+  // 1. Asphalt with wet puddles
   const [ac, ag] = makeCanvas(512, 512)
   const [arc, arg] = makeCanvas(512, 512)
   const [abc, abg] = makeCanvas(512, 512)
@@ -138,7 +250,6 @@ export function acquireUrbanTextures(): UrbanTextureSet {
     arg.fillStyle = rGrad
     arg.fillRect(0, ty - 28, 512, 56)
   }
-  // Glossy wet puddles along the street (#47)
   for (const [px, py, prx, pry] of [
     [130, 80, 62, 22],
     [370, 95, 74, 24],
@@ -158,7 +269,7 @@ export function acquireUrbanTextures(): UrbanTextureSet {
     ag.restore()
 
     const rg = arg.createRadialGradient(px, py, 6, px, py, prx)
-    rg.addColorStop(0, 'rgba(22,22,22,0.92)') // smooth mirror-like wet puddle
+    rg.addColorStop(0, 'rgba(22,22,22,0.92)')
     rg.addColorStop(1, 'rgba(22,22,22,0)')
     arg.save()
     arg.translate(px, py)
@@ -191,7 +302,7 @@ export function acquireUrbanTextures(): UrbanTextureSet {
     abg.stroke()
   }
 
-  // 2. Sidewalk concrete paver tiles
+  // 2. Sidewalk concrete
   const [sc, sg] = makeCanvas(512, 512)
   const [sbc, sbg] = makeCanvas(512, 512)
   sg.fillStyle = '#b9b2a6'
@@ -228,7 +339,7 @@ export function acquireUrbanTextures(): UrbanTextureSet {
     cg.fillRect(r() * 256, r() * 64, 2, 2)
   }
 
-  // 4. Brick facade
+  // 4. Brick
   const [bc, bg] = makeCanvas(256, 256)
   const [bbc, bbg] = makeCanvas(256, 256)
   bg.fillStyle = '#8d8479'
@@ -265,7 +376,7 @@ export function acquireUrbanTextures(): UrbanTextureSet {
     }
   }
 
-  // 6. Plaster concrete
+  // 6. Plaster
   const [pc, pg] = makeCanvas(256, 256)
   pg.fillStyle = '#d8d2c7'
   pg.fillRect(0, 0, 256, 256)
@@ -305,7 +416,7 @@ export function acquireUrbanTextures(): UrbanTextureSet {
     fg.restore()
   }
 
-  // 9. Cloud sprite
+  // 9. Cloud
   const [clc, clg] = makeCanvas(256, 128)
   clg.clearRect(0, 0, 256, 128)
   for (let i = 0; i < 26; i++) {
@@ -322,7 +433,7 @@ export function acquireUrbanTextures(): UrbanTextureSet {
     clg.fill()
   }
 
-  // 10. Suit fabric weave + silver-grey silk tie (Male Photo 1)
+  // 10. Suit & Tie
   const [sfc, sfg] = makeCanvas(128, 128)
   sfg.fillStyle = '#1b1d24'
   sfg.fillRect(0, 0, 128, 128)
@@ -340,33 +451,33 @@ export function acquireUrbanTextures(): UrbanTextureSet {
   for (let y = 0; y < 128; y += 3) {
     for (let x = 0; x < 128; x += 3) {
       const diag = (x + y) % 6 === 0
-      tg.fillStyle = diag ? '#bcc3d0' : '#7d8593'
+      tg.fillStyle = diag ? '#c7cdd9' : '#7b8391'
       tg.fillRect(x, y, 2, 2)
     }
   }
 
-  // 11. Forest-green abaya with twin vertical cream embroidered lace strips (Female Photo 2)
+  // 11. Forest-green abaya with vertical cloth drape shadows & twin cream embroidered lace strips
   const [abc2, abg2] = makeCanvas(512, 512)
   abg2.fillStyle = '#0f4638'
   abg2.fillRect(0, 0, 512, 512)
-  for (let i = 0; i < 6500; i++) {
-    abg2.fillStyle = r() < 0.5 ? 'rgba(28,100,82,0.18)' : 'rgba(6,36,28,0.22)'
-    abg2.fillRect(r() * 512, r() * 512, 2, 2)
+  for (let x = 0; x < 512; x += 32) {
+    const fold = abg2.createLinearGradient(x, 0, x + 32, 0)
+    fold.addColorStop(0, 'rgba(6,28,22,0.22)')
+    fold.addColorStop(0.5, 'rgba(26,95,77,0.16)')
+    fold.addColorStop(1, 'rgba(6,28,22,0.22)')
+    abg2.fillStyle = fold
+    abg2.fillRect(x, 0, 32, 512)
   }
-  // Twin vertical cream/beige floral-lace strips on front center of cylinder UV (x ≈ 128 is front in Three.js cylinder/cone!)
-  // Wait: In Three.js CylinderGeometry/ConeGeometry, theta=0 starts at +Z (Wait: x = sin(theta), z = cos(theta), so u=0 is +Z, wait: u=0.5 is -Z, u=0 / u=1 is +Z!)
-  // Let's draw strips on the front panel at u ≈ 0.0 / 1.0 AND u ≈ 0.5? Better: we will place a dedicated front-panel strip or set cylinder rotation so u=0.5 faces +Z!
-  // With cylinder.rotation.y = Math.PI, u=0.5 (x=256) faces straight forward (+Z)!
   for (const sx of [234, 278]) {
-    abg2.fillStyle = '#dfd0bc'
+    abg2.fillStyle = '#e5d6c1'
     abg2.fillRect(sx - 6, 0, 12, 512)
-    abg2.fillStyle = '#b9a38b'
-    for (let y = 4; y < 512; y += 12) {
+    abg2.fillStyle = '#b99f84'
+    for (let y = 4; y < 512; y += 11) {
       abg2.fillRect(sx - 4, y, 8, 5)
     }
   }
 
-  // 12. Mauve / dusty-pink hijab weave (Female Photo 2)
+  // 12. Mauve hijab weave
   const [hc, hg] = makeCanvas(256, 256)
   hg.fillStyle = '#cfa3ba'
   hg.fillRect(0, 0, 256, 256)
@@ -375,7 +486,7 @@ export function acquireUrbanTextures(): UrbanTextureSet {
     hg.fillRect(0, y, 256, 1)
   }
 
-  // 13. Soft contact shadow disc (#2, #5)
+  // 13. Contact shadow
   const [csc, csg] = makeCanvas(128, 128)
   const cgrad = csg.createRadialGradient(64, 64, 4, 64, 64, 60)
   cgrad.addColorStop(0, 'rgba(15,20,30,0.48)')
@@ -404,6 +515,8 @@ export function acquireUrbanTextures(): UrbanTextureSet {
 
   const skinMaleMap = makeSkinTexture([184, 124, 86], r)
   const skinFemaleMap = makeSkinTexture([208, 160, 128], r)
+  const faceMaleMap = makeFaceTexture(true, [184, 124, 86], r)
+  const faceFemaleMap = makeFaceTexture(false, [208, 160, 128], r)
   const suitFabricMap = toTexture(sfc, 2, 2, true)
   const tieMap = toTexture(tc, 2, 4, true)
   const abayaFrontMap = toTexture(abc2, 1, 1, true)
@@ -435,6 +548,8 @@ export function acquireUrbanTextures(): UrbanTextureSet {
     cloudMap,
     skinMaleMap,
     skinFemaleMap,
+    faceMaleMap,
+    faceFemaleMap,
     suitFabricMap,
     tieMap,
     abayaFrontMap,

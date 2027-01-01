@@ -138,7 +138,29 @@ function buildCharacterInstance(source: LoadedCharacter, profile: CharacterProfi
   return { root, mixer, actions, currentClip: actions.idle ? 'idle' : null, bones, basePose }
 }
 
-// Lifelike sculpted human builder: matches Reference Photo 1 (Male) and Reference Photo 2 (Female) (#36, #38, #67, #71)
+function buildSculptedTorsoGeo(isFemale: boolean): THREE.LatheGeometry {
+  const pts = isFemale
+    ? [
+        new THREE.Vector2(0.01, 0.0),
+        new THREE.Vector2(0.118, 0.02),
+        new THREE.Vector2(0.104, 0.14),
+        new THREE.Vector2(0.128, 0.28),
+        new THREE.Vector2(0.132, 0.39),
+        new THREE.Vector2(0.056, 0.45),
+        new THREE.Vector2(0.01, 0.46),
+      ]
+    : [
+        new THREE.Vector2(0.01, 0.0),
+        new THREE.Vector2(0.125, 0.02),
+        new THREE.Vector2(0.122, 0.14),
+        new THREE.Vector2(0.148, 0.29),
+        new THREE.Vector2(0.158, 0.40),
+        new THREE.Vector2(0.065, 0.46),
+        new THREE.Vector2(0.01, 0.47),
+      ]
+  return new THREE.LatheGeometry(pts, 20)
+}
+
 function buildProceduralHuman(profile: CharacterProfile, textures: UrbanTextureSet): CharacterInstance {
   const isHeroMale = profile.id === 'hero-m'
   const isHeroFemale = profile.id === 'hero-f'
@@ -146,9 +168,8 @@ function buildProceduralHuman(profile: CharacterProfile, textures: UrbanTextureS
 
   const root = new THREE.Group()
 
-  // Ground contact shadow right under feet (#2, #5)
   const shadowMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.68, 0.68),
+    new THREE.PlaneGeometry(0.72, 0.72),
     new THREE.MeshBasicMaterial({ map: textures.contactShadowMap, transparent: true, opacity: 0.72, depthWrite: false })
   )
   shadowMesh.rotation.x = -Math.PI / 2
@@ -160,28 +181,29 @@ function buildProceduralHuman(profile: CharacterProfile, textures: UrbanTextureS
 
   const skinMat = new THREE.MeshStandardMaterial({
     map: profile.g === 'm' ? textures.skinMaleMap : textures.skinFemaleMap,
-    roughness: 0.64,
+    roughness: 0.62,
     metalness: 0.02,
   })
-  const lipMat = new THREE.MeshStandardMaterial({
-    color: profile.g === 'm' ? '#8b5448' : '#a86a62',
-    roughness: 0.45,
+  const faceMat = new THREE.MeshStandardMaterial({
+    map: profile.g === 'm' ? textures.faceMaleMap : textures.faceFemaleMap,
+    roughness: 0.58,
+    metalness: 0.02,
   })
-  const scleraMat = new THREE.MeshStandardMaterial({ color: '#f5f2ed', roughness: 0.25 })
-  const irisMat = new THREE.MeshStandardMaterial({ color: '#241710', roughness: 0.12, metalness: 0.1 })
-  const hairMat = new THREE.MeshStandardMaterial({ color: profile.hairTint ?? '#191412', roughness: 0.78 })
+  const scleraMat = new THREE.MeshStandardMaterial({ color: '#f7f4ef', roughness: 0.2 })
+  const irisMat = new THREE.MeshStandardMaterial({ color: '#22150e', roughness: 0.1, metalness: 0.12 })
+  const hairMat = new THREE.MeshStandardMaterial({ color: profile.hairTint ?? '#191412', roughness: 0.76 })
 
   const topMat = isHeroMale
-    ? new THREE.MeshStandardMaterial({ map: textures.suitFabricMap, roughness: 0.74 })
+    ? new THREE.MeshStandardMaterial({ map: textures.suitFabricMap, roughness: 0.72 })
     : isHeroFemale
       ? new THREE.MeshStandardMaterial({ color: '#0f4638', roughness: 0.78 })
       : new THREE.MeshStandardMaterial({ color: profile.jacketTint ?? '#3f7be0', roughness: 0.72 })
 
   const pantsMat = isHeroMale
-    ? new THREE.MeshStandardMaterial({ map: textures.suitFabricMap, roughness: 0.74 })
+    ? new THREE.MeshStandardMaterial({ map: textures.suitFabricMap, roughness: 0.72 })
     : new THREE.MeshStandardMaterial({ color: profile.g === 'f' ? '#242b38' : '#222834', roughness: 0.78 })
 
-  const shoeMat = new THREE.MeshStandardMaterial({ color: '#14161a', roughness: 0.35, metalness: 0.15 })
+  const shoeMat = new THREE.MeshStandardMaterial({ color: '#14161a', roughness: 0.32, metalness: 0.18 })
 
   const addPart = (
     parent: THREE.Object3D,
@@ -206,73 +228,61 @@ function buildProceduralHuman(profile: CharacterProfile, textures: UrbanTextureS
   hips.position.y = baseHipY
   figure.add(hips)
 
-  addPart(hips, new THREE.CapsuleGeometry(0.112, 0.08, 6, 12), wearsAbaya ? topMat : pantsMat, [0, 0.02, 0], [0, 0, Math.PI / 2], [1, 1, 0.85])
+  // Seamless pelvis mesh
+  addPart(hips, new THREE.SphereGeometry(0.125, 16, 12), wearsAbaya ? topMat : pantsMat, [0, 0.02, 0], undefined, [1.06, 0.88, 0.82])
 
-  // Torso & breathing chest (#70)
+  // Sculpted Torso (LatheGeometry)
   const torso = new THREE.Group()
-  torso.position.y = 0.05
+  torso.position.y = 0.04
   hips.add(torso)
 
   const chest = new THREE.Group()
   torso.add(chest)
-
-  const chestScaleX = profile.g === 'f' ? 0.92 : 1.06
-  addPart(chest, new THREE.CapsuleGeometry(0.132, 0.29, 8, 16), topMat, [0, 0.24, 0], undefined, [chestScaleX, 1, 0.78])
-  // Collarbone & natural shoulder slope
-  addPart(chest, new THREE.CapsuleGeometry(0.055, profile.g === 'f' ? 0.18 : 0.24, 6, 12), topMat, [0, 0.40, 0], [0, 0, Math.PI / 2], [0.85, 1, 0.9])
-  // Neck
-  addPart(chest, new THREE.CylinderGeometry(0.044, 0.052, 0.11, 12), skinMat, [0, 0.47, 0.005])
+  addPart(chest, buildSculptedTorsoGeo(profile.g === 'f'), topMat, [0, 0, 0], undefined, [1.0, 1.0, 0.74])
+  // Neck smoothly joining torso and head
+  addPart(chest, new THREE.CylinderGeometry(0.047, 0.056, 0.13, 14), skinMat, [0, 0.48, 0.005])
 
   if (isHeroMale) {
-    // Crisp white collared shirt V-front + silver-grey silk tie matching Photo 1
-    const shirtMat = new THREE.MeshStandardMaterial({ color: '#f3f5f8', roughness: 0.55 })
-    const tieMat = new THREE.MeshStandardMaterial({ map: textures.tieMap, roughness: 0.38, metalness: 0.12 })
-    // White shirt triangle in jacket opening
-    addPart(chest, new THREE.ConeGeometry(0.068, 0.22, 4), shirtMat, [0, 0.34, 0.095], [Math.PI, Math.PI / 4, 0], [1, 1, 0.32])
-    // Shirt collar around neck
-    addPart(chest, new THREE.TorusGeometry(0.052, 0.013, 6, 14), shirtMat, [0, 0.44, 0.005], [Math.PI / 2 - 0.18, 0, 0])
-    // Tie knot & blade
-    addPart(chest, new THREE.BoxGeometry(0.024, 0.025, 0.018), tieMat, [0, 0.415, 0.105])
-    addPart(chest, new THREE.BoxGeometry(0.030, 0.175, 0.012), tieMat, [0, 0.315, 0.103])
-    // Suit lapels
-    addPart(chest, new THREE.BoxGeometry(0.032, 0.21, 0.018), topMat, [0.048, 0.33, 0.102], [0, 0, -0.26])
-    addPart(chest, new THREE.BoxGeometry(0.032, 0.21, 0.018), topMat, [-0.048, 0.33, 0.102], [0, 0, 0.26])
+    // Photo 1: Crisp white collared shirt + silver-grey silk tie + jacket lapels
+    const shirtMat = new THREE.MeshStandardMaterial({ color: '#f3f5f8', roughness: 0.5 })
+    const tieMat = new THREE.MeshStandardMaterial({ map: textures.tieMap, roughness: 0.36, metalness: 0.14 })
+    addPart(chest, new THREE.ConeGeometry(0.072, 0.24, 4), shirtMat, [0, 0.345, 0.102], [Math.PI, Math.PI / 4, 0], [1, 1, 0.32])
+    addPart(chest, new THREE.TorusGeometry(0.055, 0.015, 6, 16), shirtMat, [0, 0.445, 0.006], [Math.PI / 2 - 0.18, 0, 0])
+    addPart(chest, new THREE.BoxGeometry(0.026, 0.028, 0.020), tieMat, [0, 0.415, 0.112])
+    addPart(chest, new THREE.BoxGeometry(0.034, 0.185, 0.014), tieMat, [0, 0.312, 0.110])
+    addPart(chest, new THREE.BoxGeometry(0.034, 0.22, 0.020), topMat, [0.052, 0.335, 0.108], [0, 0, -0.25])
+    addPart(chest, new THREE.BoxGeometry(0.034, 0.22, 0.020), topMat, [-0.052, 0.335, 0.108], [0, 0, 0.25])
   }
 
-  // Sculpted Anatomical Head (#38, #67, #71)
+  // Sculpted Head with Painted Portrait Map + 3D Eyes & Nose
   const head = new THREE.Group()
-  head.position.y = 0.525
+  head.position.y = 0.53
   torso.add(head)
 
-  // Cranium + tapered jawline
-  addPart(head, new THREE.SphereGeometry(0.098, 20, 16), skinMat, [0, 0.115, -0.005], undefined, [0.88, 1.06, 0.96])
-  addPart(head, new THREE.SphereGeometry(0.074, 16, 12), skinMat, [0, 0.058, 0.018], undefined, [0.86, 0.95, 0.92]) // jaw/chin
+  // Head sphere rotated -PI/2 so canvas u=0.5 aligns dead center to +Z
+  addPart(head, new THREE.SphereGeometry(0.108, 26, 22), faceMat, [0, 0.112, 0], [0, -Math.PI / 2, 0], [0.96, 1.08, 0.90])
+  // Jawline taper
+  addPart(head, new THREE.SphereGeometry(0.075, 16, 12), skinMat, [0, 0.052, 0.015], undefined, [0.88, 0.85, 0.88])
   // Ears
-  addPart(head, new THREE.SphereGeometry(0.018, 8, 8), skinMat, [0.084, 0.10, -0.005], undefined, [0.45, 1.1, 0.75])
-  addPart(head, new THREE.SphereGeometry(0.018, 8, 8), skinMat, [-0.084, 0.10, -0.005], undefined, [0.45, 1.1, 0.75])
-  // Sculpted nose bridge + tip
-  addPart(head, new THREE.BoxGeometry(0.016, 0.036, 0.022), skinMat, [0, 0.102, 0.092], [-0.24, 0, 0])
-  addPart(head, new THREE.SphereGeometry(0.012, 10, 8), skinMat, [0, 0.084, 0.098], undefined, [1.05, 0.85, 0.95])
-  // Lips
-  addPart(head, new THREE.CapsuleGeometry(0.007, 0.024, 4, 8), lipMat, [0, 0.058, 0.086], [0, 0, Math.PI / 2], [0.85, 1, 0.75])
-  addPart(head, new THREE.CapsuleGeometry(0.0075, 0.022, 4, 8), lipMat, [0, 0.049, 0.084], [0, 0, Math.PI / 2], [0.9, 1, 0.75])
-  // Eyebrows
-  addPart(head, new THREE.BoxGeometry(0.030, 0.0055, 0.008), hairMat, [0.032, 0.138, 0.086], [0, 0, -0.09])
-  addPart(head, new THREE.BoxGeometry(0.030, 0.0055, 0.008), hairMat, [-0.032, 0.138, 0.086], [0, 0, 0.09])
+  addPart(head, new THREE.SphereGeometry(0.019, 8, 8), skinMat, [0.092, 0.104, -0.005], undefined, [0.45, 1.15, 0.78])
+  addPart(head, new THREE.SphereGeometry(0.019, 8, 8), skinMat, [-0.092, 0.104, -0.005], undefined, [0.45, 1.15, 0.78])
+  // 3D Nose bridge & tip
+  addPart(head, new THREE.BoxGeometry(0.016, 0.038, 0.022), skinMat, [0, 0.104, 0.094], [-0.22, 0, 0])
+  addPart(head, new THREE.SphereGeometry(0.012, 10, 8), skinMat, [0, 0.085, 0.101], undefined, [1.05, 0.85, 0.95])
 
-  // Realistic Eyes + Blinking Eyelids (#71)
+  // 3D Blinking Eyes
   const makeEye = (ex: number) => {
     const eyeGrp = new THREE.Group()
-    eyeGrp.position.set(ex, 0.118, 0.080)
+    eyeGrp.position.set(ex, 0.116, 0.084)
     head.add(eyeGrp)
-    const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.0135, 12, 10), scleraMat)
-    sclera.scale.set(1.12, 0.88, 0.8)
+    const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.014, 12, 10), scleraMat)
+    sclera.scale.set(1.12, 0.85, 0.78)
     eyeGrp.add(sclera)
-    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 10, 10), irisMat)
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.008, 10, 10), irisMat)
     iris.position.set(0, 0, 0.0075)
     eyeGrp.add(iris)
     const lid = new THREE.Mesh(
-      new THREE.SphereGeometry(0.0148, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      new THREE.SphereGeometry(0.0154, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
       skinMat
     )
     lid.scale.set(1.14, 0.94, 0.88)
@@ -280,63 +290,68 @@ function buildProceduralHuman(profile: CharacterProfile, textures: UrbanTextureS
     eyeGrp.add(lid)
     return lid
   }
-  const lidL = makeEye(0.031)
-  const lidR = makeEye(-0.031)
+  const lidL = makeEye(0.034)
+  const lidR = makeEye(-0.034)
 
   if (profile.g === 'm') {
-    // Hair matching Photo 1: layered top, side tapers, soft natural bangs across forehead
-    addPart(head, new THREE.SphereGeometry(0.103, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat, [0, 0.125, -0.01], [-0.28, 0, 0], [0.92, 1.05, 1.02])
-    addPart(head, new THREE.CapsuleGeometry(0.025, 0.07, 6, 8), hairMat, [0.022, 0.172, 0.056], [0.35, 0.2, -0.8], [1, 1, 0.65])
-    addPart(head, new THREE.CapsuleGeometry(0.022, 0.06, 6, 8), hairMat, [-0.024, 0.168, 0.058], [0.38, -0.2, 0.9], [1, 1, 0.65])
-
-    if (isHeroMale) {
-      // Neat mustache & light chin beard matching Photo 1
-      addPart(head, new THREE.CapsuleGeometry(0.0048, 0.032, 4, 8), hairMat, [0, 0.069, 0.089], [0, 0, Math.PI / 2], [0.85, 1, 0.7])
-      addPart(head, new THREE.SphereGeometry(0.032, 12, 8, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45), hairMat, [0, 0.036, 0.055], [0.3, 0, 0], [0.95, 0.75, 0.8])
-    }
+    // Photo 1: Thick dark hair with side-swept textured fringe
+    addPart(head, new THREE.SphereGeometry(0.112, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat, [0, 0.128, -0.01], [-0.28, 0, 0], [0.94, 1.07, 1.02])
+    addPart(head, new THREE.CapsuleGeometry(0.026, 0.075, 6, 8), hairMat, [0.024, 0.175, 0.062], [0.35, 0.2, -0.8], [1, 1, 0.65])
+    addPart(head, new THREE.CapsuleGeometry(0.023, 0.065, 6, 8), hairMat, [-0.026, 0.170, 0.064], [0.38, -0.2, 0.9], [1, 1, 0.65])
   } else if (isHeroFemale || profile.hasHijab) {
-    // Modest Hijab matching Photo 2: black inner cap + mauve/dusty-pink draped scarf & layered chest folds
+    // Photo 2: Black inner cap + mauve draped hijab & layered chest folds
     const hijabColor = isHeroFemale ? '#cfa3ba' : (profile.jacketTint ?? '#6d55a8')
     const hijabMat = isHeroFemale
       ? new THREE.MeshStandardMaterial({ map: textures.hijabMap, roughness: 0.78 })
       : new THREE.MeshStandardMaterial({ color: hijabColor, roughness: 0.78 })
     const innerCapMat = new THREE.MeshStandardMaterial({ color: '#141518', roughness: 0.85 })
 
-    // Black inner cap peeking neatly across forehead
-    addPart(head, new THREE.SphereGeometry(0.099, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.42), innerCapMat, [0, 0.132, 0.008], [-0.42, 0, 0], [0.90, 1.02, 0.98])
-    // Draped hijab hood framing oval of face
-    addPart(head, new THREE.SphereGeometry(0.112, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.72), hijabMat, [0, 0.122, -0.014], [-0.32, 0, 0], [0.95, 1.06, 1.02])
-    // Neck & chin wrap
-    addPart(head, new THREE.CylinderGeometry(0.072, 0.098, 0.11, 14), hijabMat, [0, 0.015, -0.005])
-    // Cascading chest drape folds (attached to chest so it moves gracefully with torso)
-    addPart(chest, new THREE.ConeGeometry(0.155, 0.28, 14), hijabMat, [0, 0.36, 0.04], [Math.PI, 0, 0], [1.05, 1, 0.72])
-    addPart(chest, new THREE.TorusGeometry(0.095, 0.024, 8, 18, Math.PI * 1.1), hijabMat, [0, 0.44, 0.035], [1.2, 0, -Math.PI * 0.55])
+    addPart(head, new THREE.SphereGeometry(0.107, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.42), innerCapMat, [0, 0.136, 0.008], [-0.42, 0, 0], [0.92, 1.02, 0.98])
+    addPart(head, new THREE.SphereGeometry(0.120, 22, 18, 0, Math.PI * 2, 0, Math.PI * 0.72), hijabMat, [0, 0.126, -0.015], [-0.32, 0, 0], [0.96, 1.08, 1.03])
+    addPart(head, new THREE.CylinderGeometry(0.075, 0.102, 0.12, 14), hijabMat, [0, 0.012, -0.005])
+    addPart(chest, new THREE.ConeGeometry(0.165, 0.30, 16), hijabMat, [0, 0.35, 0.042], [Math.PI, 0, 0], [1.06, 1, 0.74])
+    addPart(chest, new THREE.TorusGeometry(0.102, 0.025, 8, 18, Math.PI * 1.15), hijabMat, [0, 0.435, 0.036], [1.2, 0, -Math.PI * 0.56])
   } else {
-    // Non-hijab female NPC hair
-    addPart(head, new THREE.SphereGeometry(0.105, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat, [0, 0.125, -0.012], [-0.25, 0, 0])
-    addPart(head, new THREE.CapsuleGeometry(0.055, 0.14, 6, 10), hairMat, [0, 0.05, -0.088])
+    addPart(head, new THREE.SphereGeometry(0.112, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat, [0, 0.126, -0.012], [-0.25, 0, 0])
+    addPart(head, new THREE.CapsuleGeometry(0.056, 0.15, 6, 10), hairMat, [0, 0.048, -0.09])
   }
 
   if (profile.hasCap) {
     const capMat = new THREE.MeshStandardMaterial({ color: '#2b55a8', roughness: 0.65 })
-    addPart(head, new THREE.SphereGeometry(0.108, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.45), capMat, [0, 0.135, 0])
-    addPart(head, new THREE.BoxGeometry(0.13, 0.015, 0.095), capMat, [0, 0.162, 0.092], [0.12, 0, 0])
+    addPart(head, new THREE.SphereGeometry(0.114, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.45), capMat, [0, 0.138, 0])
+    addPart(head, new THREE.BoxGeometry(0.135, 0.015, 0.10), capMat, [0, 0.165, 0.095], [0.12, 0, 0])
   }
 
-  // Arms & Sculpted Hands
-  const shoulderX = profile.g === 'f' ? 0.158 : 0.185
+  // Fuller Seamless Arms with Spherical Joints (ZERO stick-figure gaps!)
+  const shoulderX = profile.g === 'f' ? 0.155 : 0.185
   const makeArm = (side: 1 | -1) => {
     const upper = new THREE.Group()
     upper.position.set(side * shoulderX, 0.40, 0)
     chest.add(upper)
-    addPart(upper, new THREE.CapsuleGeometry(0.039, 0.19, 6, 10), topMat, [0, -0.115, 0])
+    // Shoulder cap
+    addPart(upper, new THREE.SphereGeometry(0.056, 12, 10), topMat, [0, 0, 0])
+    // Upper arm sleeve
+    addPart(upper, new THREE.CylinderGeometry(0.054, 0.046, 0.25, 12), topMat, [0, -0.125, 0])
 
     const fore = new THREE.Group()
-    fore.position.set(0, -0.24, 0)
+    fore.position.set(0, -0.25, 0)
     upper.add(fore)
-    addPart(fore, new THREE.CapsuleGeometry(0.032, 0.17, 6, 10), wearsAbaya ? topMat : skinMat, [0, -0.105, 0])
-    // Hand palm + thumb silhouette
-    addPart(fore, new THREE.BoxGeometry(0.024, 0.068, 0.044), skinMat, [0, -0.225, 0.006])
+    // Elbow sphere
+    addPart(fore, new THREE.SphereGeometry(0.045, 10, 10), wearsAbaya || isHeroMale ? topMat : skinMat, [0, 0, 0])
+    // Forearm
+    addPart(
+      fore,
+      new THREE.CylinderGeometry(wearsAbaya ? 0.045 : 0.043, wearsAbaya ? 0.052 : 0.034, 0.22, 12),
+      wearsAbaya || isHeroMale ? topMat : skinMat,
+      [0, -0.11, 0]
+    )
+    if (isHeroMale) {
+      // Crisp white shirt cuff peek
+      addPart(fore, new THREE.CylinderGeometry(0.035, 0.034, 0.026, 10), new THREE.MeshStandardMaterial({ color: '#f3f5f8', roughness: 0.5 }), [0, -0.222, 0])
+    }
+    // Sculpted Hand (palm + fingers + thumb)
+    addPart(fore, new THREE.BoxGeometry(0.028, 0.072, 0.048), skinMat, [0, -0.255, 0.008])
+    addPart(fore, new THREE.BoxGeometry(0.020, 0.036, 0.022), skinMat, [0, -0.235, 0.032], [0.4, 0, 0])
     return { upper, fore }
   }
 
@@ -347,33 +362,43 @@ function buildProceduralHuman(profile: CharacterProfile, textures: UrbanTextureS
     rightA.fore,
     new THREE.BoxGeometry(0.022, 0.092, 0.052),
     new THREE.MeshStandardMaterial({ color: '#1b202b', emissive: '#5886eb', emissiveIntensity: 0.48, roughness: 0.2 }),
-    [0, -0.23, 0.032]
+    [0, -0.255, 0.038]
   )
   phoneMesh.visible = false
 
-  // Legs with Knee & Ankle Foot-Roll Joints (#69)
+  // Legs with Full Joints — if wearing Abaya, hide upper legs so NOTHING pokes through skirt!
   const makeLeg = (side: 1 | -1) => {
     const thigh = new THREE.Group()
-    thigh.position.set(side * 0.085, -0.02, 0)
+    thigh.position.set(side * 0.085, -0.01, 0)
     hips.add(thigh)
-    addPart(thigh, new THREE.CapsuleGeometry(0.053, 0.30, 6, 10), pantsMat, [0, -0.19, 0])
+    if (!wearsAbaya) {
+      addPart(thigh, new THREE.SphereGeometry(0.074, 12, 10), pantsMat, [0, 0, 0])
+      addPart(thigh, new THREE.CylinderGeometry(0.074, 0.058, 0.41, 12), pantsMat, [0, -0.205, 0])
+    }
 
     const shin = new THREE.Group()
-    shin.position.set(0, -0.40, 0)
+    shin.position.set(0, -0.41, 0)
     thigh.add(shin)
-    addPart(shin, new THREE.CapsuleGeometry(0.042, 0.29, 6, 10), pantsMat, [0, -0.185, 0])
+    if (!wearsAbaya) {
+      addPart(shin, new THREE.SphereGeometry(0.057, 10, 10), pantsMat, [0, 0, 0])
+      addPart(shin, new THREE.CylinderGeometry(0.056, 0.042, 0.40, 12), pantsMat, [0, -0.20, 0])
+    } else {
+      // Only modest ankle beneath abaya hem
+      addPart(shin, new THREE.CylinderGeometry(0.036, 0.032, 0.14, 10), pantsMat, [0, -0.33, 0])
+    }
 
     const foot = new THREE.Group()
-    foot.position.set(0, -0.39, 0)
+    foot.position.set(0, -0.40, 0)
     shin.add(foot)
-    addPart(foot, new THREE.BoxGeometry(0.082, 0.052, 0.185), shoeMat, [0, -0.025, 0.045])
+    addPart(foot, new THREE.SphereGeometry(0.038, 10, 8), shoeMat, [0, -0.015, 0.005])
+    addPart(foot, new THREE.BoxGeometry(0.088, 0.052, 0.195), shoeMat, [0, -0.028, 0.055])
     return { thigh, shin, foot }
   }
 
   const leftL = makeLeg(1)
   const rightL = makeLeg(-1)
 
-  // Forest-green Abaya skirt with twin vertical cream embroidered strips (Photo 2)
+  // Flowing Forest-Green Abaya Skirt with twin cream embroidered strips (Photo 2)
   let skirt: THREE.Group | undefined
   if (wearsAbaya) {
     skirt = new THREE.Group()
@@ -382,15 +407,14 @@ function buildProceduralHuman(profile: CharacterProfile, textures: UrbanTextureS
     const skirtMat = isHeroFemale
       ? new THREE.MeshStandardMaterial({ map: textures.abayaFrontMap, roughness: 0.78 })
       : topMat
-    const skirtMesh = addPart(
+    addPart(
       skirt,
-      new THREE.CylinderGeometry(0.132, 0.245, 0.79, 20),
+      new THREE.CylinderGeometry(0.132, 0.255, 0.79, 24),
       skirtMat,
       [0, -0.395, 0],
-      [0, Math.PI, 0], // aligns u=0.5 (twin cream lace strips) straight to the front (+Z)
-      [1.02, 1, 0.88]
+      [0, Math.PI, 0],
+      [1.04, 1, 0.88]
     )
-    void skirtMesh
   }
 
   figure.scale.setScalar(profile.heightMeters / 1.67)
@@ -427,7 +451,6 @@ function buildProceduralHuman(profile: CharacterProfile, textures: UrbanTextureS
   }
 }
 
-// Biomechanical organic animation (#69, #70, #71): NO robotic stiffness!
 function animateProceduralRig(
   rig: ProceduralRig,
   opts: {
@@ -451,15 +474,15 @@ function animateProceduralRig(
   } = rig
 
   const breath = Math.sin(opts.t * 2.1 + blinkOffset)
-  hips.position.y = baseHipY + breath * 0.006
+  hips.position.y = baseHipY + breath * 0.005
   hips.rotation.set(0, 0, 0)
   torso.rotation.set(0, 0, 0)
   chest.scale.set(1 + breath * 0.012, 1, 1 + breath * 0.018)
-  head.rotation.set(breath * 0.015, Math.sin(opts.t * 0.65 + blinkOffset) * 0.04, 0)
-  lArm.rotation.set(0, 0, 0.07)
-  lForeArm.rotation.set(-0.14, 0, 0)
-  rArm.rotation.set(0, 0, -0.07)
-  rForeArm.rotation.set(-0.14, 0, 0)
+  head.rotation.set(breath * 0.014, Math.sin(opts.t * 0.65 + blinkOffset) * 0.06, 0)
+  lArm.rotation.set(0, 0, 0.09)
+  lForeArm.rotation.set(-0.15, 0, 0)
+  rArm.rotation.set(0, 0, -0.09)
+  rForeArm.rotation.set(-0.15, 0, 0)
   lLeg.rotation.set(0, 0, 0)
   lShin.rotation.set(0, 0, 0)
   lFoot.rotation.set(0, 0, 0)
@@ -469,7 +492,7 @@ function animateProceduralRig(
   if (skirt) skirt.rotation.set(0, 0, 0)
   phoneMesh.visible = false
 
-  // Natural eye blink every ~3.9 seconds (#71)
+  // Blinking eyes
   const bp = (opts.t + blinkOffset) % 3.9
   const blink = bp < 0.14 ? Math.sin((bp / 0.14) * Math.PI) : 0
   const lidAngle = -0.95 + blink * 1.12
@@ -486,38 +509,34 @@ function animateProceduralRig(
     rArm.rotation.x = -0.35 * opts.sit
     if (skirt) skirt.rotation.x = -0.82 * opts.sit
   } else if (opts.walk > 0.03) {
-    const phase = opts.t * 5.8
+    const phase = opts.t * 5.6
     const leftSwing = Math.sin(phase)
-    const strideAmp = skirt ? 0.36 : 0.52
+    const strideAmp = skirt ? 0.28 : 0.48
 
-    // Hip weight shift, bob & pelvic yaw (#69)
-    hips.position.y = baseHipY - 0.022 * opts.walk + Math.abs(Math.cos(phase)) * 0.03 * opts.walk
-    hips.rotation.y = -leftSwing * 0.075 * opts.walk
-    hips.rotation.z = leftSwing * 0.024 * opts.walk
+    hips.position.y = baseHipY - 0.018 * opts.walk + Math.abs(Math.cos(phase)) * 0.024 * opts.walk
+    hips.rotation.y = -leftSwing * 0.07 * opts.walk
+    hips.rotation.z = leftSwing * 0.022 * opts.walk
 
-    // Spine counter-rotation & natural forward lean
-    torso.rotation.y = leftSwing * 0.105 * opts.walk
-    torso.rotation.z = -leftSwing * 0.024 * opts.walk
-    torso.rotation.x = 0.055 * opts.walk
+    torso.rotation.y = leftSwing * 0.10 * opts.walk
+    torso.rotation.z = -leftSwing * 0.022 * opts.walk
+    torso.rotation.x = 0.05 * opts.walk
 
-    // Legs: forward swing (-X), knee flexion (+X), ankle heel-toe roll
     lLeg.rotation.x = -leftSwing * strideAmp * opts.walk
     rLeg.rotation.x = leftSwing * strideAmp * opts.walk
-    lShin.rotation.x = Math.max(0.05, Math.sin(phase + 0.75) * (skirt ? 0.38 : 0.56)) * opts.walk
-    rShin.rotation.x = Math.max(0.05, Math.sin(phase + Math.PI + 0.75) * (skirt ? 0.38 : 0.56)) * opts.walk
-    lFoot.rotation.x = -Math.sin(phase + 0.35) * 0.26 * opts.walk
-    rFoot.rotation.x = Math.sin(phase + 0.35) * 0.26 * opts.walk
+    lShin.rotation.x = Math.max(0.05, Math.sin(phase + 0.75) * (skirt ? 0.22 : 0.50)) * opts.walk
+    rShin.rotation.x = Math.max(0.05, Math.sin(phase + Math.PI + 0.75) * (skirt ? 0.22 : 0.50)) * opts.walk
+    lFoot.rotation.x = -Math.sin(phase + 0.35) * 0.20 * opts.walk
+    rFoot.rotation.x = Math.sin(phase + 0.35) * 0.20 * opts.walk
 
     if (skirt) {
-      skirt.rotation.x = Math.sin(phase) * 0.045 * opts.walk
-      skirt.rotation.z = leftSwing * 0.02 * opts.walk
+      skirt.rotation.x = Math.sin(phase) * 0.035 * opts.walk
+      skirt.rotation.z = leftSwing * 0.018 * opts.walk
     }
 
-    // Counter-swinging arms with relaxed elbow lag
-    rArm.rotation.x = -leftSwing * 0.42 * opts.walk
-    lArm.rotation.x = leftSwing * 0.42 * opts.walk
-    rForeArm.rotation.x = (-0.20 - Math.max(0, leftSwing) * 0.26) * opts.walk
-    lForeArm.rotation.x = (-0.20 - Math.max(0, -leftSwing) * 0.26) * opts.walk
+    rArm.rotation.x = -leftSwing * 0.40 * opts.walk
+    lArm.rotation.x = leftSwing * 0.40 * opts.walk
+    rForeArm.rotation.x = (-0.22 - Math.max(0, leftSwing) * 0.24) * opts.walk
+    lForeArm.rotation.x = (-0.22 - Math.max(0, -leftSwing) * 0.24) * opts.walk
   }
 
   if (opts.phone && opts.walk < 0.3 && opts.sit < 0.3) {
@@ -529,7 +548,7 @@ function animateProceduralRig(
 
   if (opts.bow > 0.02) {
     torso.rotation.x += opts.bow * 0.14
-    head.rotation.x += opts.bow * 0.26
+    head.rotation.x += opts.bow * 0.24
     rArm.rotation.x = -0.55 * opts.bow
     rArm.rotation.z = 0.42 * opts.bow
     rForeArm.rotation.x = -1.12 * opts.bow
@@ -739,11 +758,19 @@ export default function HumanCharacters({
     const dt = Math.min(0.05, delta)
     const sim = simRef.current
 
-    // 1. Hero
+    // 1. Hero angled at 3/4 view toward camera & conversation partner so face is always visible
     const hInst = heroInstRef.current
     if (hInst && heroGroup.current) {
       heroGroup.current.position.set(sim.heroX, 0, -0.65)
-      heroGroup.current.rotation.y = Math.PI / 2
+      const heroYaw =
+        sim.step === 'idle'
+          ? 0.28
+          : sim.step === 'walk'
+            ? Math.PI * 0.33
+            : sim.hug > 0.25
+              ? Math.PI * 0.38
+              : Math.PI * 0.27
+      heroGroup.current.rotation.y = heroYaw
       if (hInst.procedural) {
         animateProceduralRig(hInst.procedural, {
           walk: sim.walk,
@@ -774,7 +801,7 @@ export default function HumanCharacters({
       }
     }
 
-    // 2. Current NPC
+    // 2. Current NPC walking along a natural curved path across the sidewalk
     if (npcGroup.current) {
       const key = `${sim.npcIndex}-${sim.npcProfile.id}-${assetCount}`
       if (npcKeyRef.current !== key) {
@@ -790,8 +817,16 @@ export default function HumanCharacters({
         const visible = sim.step !== 'idle'
         npcGroup.current.visible = visible
         if (visible) {
-          npcGroup.current.position.set(sim.npcX, 0, -0.65)
-          npcGroup.current.rotation.y = -Math.PI / 2
+          const curveT = Math.max(0, Math.min(1, (sim.npcX - 0.72) / 6.5))
+          const npcZ = -0.65 - curveT * 0.62
+          npcGroup.current.position.set(sim.npcX, 0, npcZ)
+          const npcYaw =
+            sim.hug > 0.25
+              ? -Math.PI * 0.38
+              : sim.step === 'walk'
+                ? -Math.PI * 0.36
+                : -Math.PI * 0.27
+          npcGroup.current.rotation.y = npcYaw
           if (nInst.procedural) {
             animateProceduralRig(nInst.procedural, {
               walk: sim.npcWalk,
@@ -855,7 +890,7 @@ export default function HumanCharacters({
         const oInst = oldInstRef.current
         if (oInst) {
           oldGroup.current.position.set(sim.oldX, 0, -0.65 - sim.oldDeep * 0.8)
-          oldGroup.current.rotation.y = -Math.PI / 2
+          oldGroup.current.rotation.y = -Math.PI * 0.34
           if (oInst.procedural) {
             animateProceduralRig(oInst.procedural, {
               walk: sim.oldWalk,
@@ -884,7 +919,7 @@ export default function HumanCharacters({
       const raw = def.x + def.speed * sim.clock - sim.worldOffset * 0.85
       const x = ((((raw + span / 2) % span) + span) % span) - span / 2
       inst.root.position.set(x, 0, def.z)
-      inst.root.rotation.y = def.speed > 0 ? Math.PI / 2 : def.speed < 0 ? -Math.PI / 2 : idx % 2 ? Math.PI / 2 : -Math.PI / 2
+      inst.root.rotation.y = def.speed > 0 ? Math.PI * 0.36 : def.speed < 0 ? -Math.PI * 0.36 : idx % 2 ? 0.3 : -0.3
       if (inst.procedural) {
         animateProceduralRig(inst.procedural, {
           walk: def.speed !== 0 ? 0.9 : 0,
