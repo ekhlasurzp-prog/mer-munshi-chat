@@ -64,6 +64,7 @@ function joint(a: V, target: V, l1: number, l2: number, bend: 1 | -1): [V, V] {
 const path = (g: G, fill: string | CanvasGradient, draw: () => void) => { g.fillStyle = fill; g.beginPath(); draw(); g.fill() }
 const oval = (g: G, x: number, y: number, rx: number, ry: number, fill: string, rot = 0) =>
   path(g, fill, () => g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2))
+let flat = false // true while drawing the small people far behind
 // A rounded, tapering piece of an arm or leg
 function bone(g: G, a: V, b: V, r1: number, r2: number, color: string) {
   const ang = Math.atan2(b[1] - a[1], b[0] - a[0])
@@ -72,6 +73,7 @@ function bone(g: G, a: V, b: V, r1: number, r2: number, color: string) {
     g.arc(b[0], b[1], r2, ang - Math.PI / 2, ang + Math.PI / 2)
     g.closePath()
   })
+  if (flat) return
   // round the limb: shade on one side, sunlight on the other
   const nx = -Math.sin(ang), ny = Math.cos(ang), r = Math.max(r1, r2), side = nx >= 0 ? 1 : -1
   const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2
@@ -113,6 +115,8 @@ function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
     bone(g, hip, knee, 7, 4.9, cloth)
     bone(g, knee, end, 4.9, 3.5, cloth)
     if (!far) line(g, [[hip[0] + 3, hip[1] + 6], [knee[0] + 2.5, knee[1]], [end[0] + 1.6, end[1] - 3]], 0.8, 'rgba(255,255,255,.2)') // pressed crease catching the sun
+    const touch = 1 + (fy * walk) / 10 // 1 on the ground, 0 at the top of the swing
+    softSpot(g, end[0] + 2, GROUND + 1.5, 10 + (1 - touch) * 4, 2.2, 0.12 + 0.5 * touch * (1 - sit))
     const roll = fy < -1 ? 0.3 : fx > STRIDE * 0.38 ? -0.22 : 0 // toe off, heel strike
     g.save(); g.translate(end[0], end[1]); g.rotate(roll * walk)
     path(g, woman ? '#6b3f34' : '#14151a', () => { g.moveTo(-4, -2); g.quadraticCurveTo(3, -4, 10, 0); g.quadraticCurveTo(13, 4, 9, 5); g.lineTo(-4, 5); g.closePath() })
@@ -123,7 +127,8 @@ function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
   const arm = (offset: number, front: boolean) => {
     const s: V = [sh[0] + (front ? 1 : -2), sh[1] + 6]
     const swing = Math.sin((p.phase + offset) * Math.PI * 2) * walk
-    let hand: V = [s[0] + swing * 15 + 2, s[1] + 41 - Math.abs(swing) * 5]
+    const late = Math.sin((p.phase + offset - 0.07) * Math.PI * 2) * walk // the forearm trails the upper arm
+    let hand: V = [s[0] + late * 15 + 2, s[1] + 41 - Math.max(0, late) * 8 - Math.abs(swing) * 2]
     if (front && p.act === 'bag') hand = [s[0] + 5 + swing * 4, s[1] + 40]
     if (front && (p.act === 'phone' || p.act === 'sit')) hand = mix(hand, [sh[0] + 17, sh[1] + 17], busy)
     if (p.act === 'paper') hand = mix(hand, [sh[0] + (front ? 20 : 16), sh[1] + (front ? 18 : 12)], busy)
@@ -165,8 +170,10 @@ function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
       g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(end[0] - 8, end[1] + 10, 5, 17)
       oval(g, end[0] - 1, end[1] + 10, 3.4, 2.6, '#4f8a3c'); oval(g, end[0] + 4, end[1] + 10, 2.6, 2.4, '#c7432f')
     }
-    oval(g, palm[0], palm[1], 4.6, 3, look.skin, a)
-    line(g, [palm, [palm[0] + Math.cos(a - 0.9) * 4.4, palm[1] + Math.sin(a - 0.9) * 4.4]], 1.9, look.skin) // thumb
+    g.save(); g.translate(end[0], end[1]); g.rotate(a)
+    path(g, look.skin, () => { g.moveTo(-0.5, -2.2); g.quadraticCurveTo(4, -3.2, 6.5, -1.6); g.quadraticCurveTo(9, 0.4, 7, 2); g.quadraticCurveTo(3, 3, -0.5, 2.1); g.closePath() })
+    g.restore()
+    line(g, [palm, [palm[0] + Math.cos(a - 0.8) * 3.6, palm[1] + Math.sin(a - 0.8) * 3.6]], 1.7, look.skin) // thumb
     line(g, [[palm[0] + Math.cos(a) * 1, palm[1] + Math.sin(a) * 1], [palm[0] + Math.cos(a) * 4, palm[1] + Math.sin(a) * 4]], 0.6, shade(look.skin, -0.3))
   }
 
@@ -199,7 +206,7 @@ function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
     }
     // head
     const hx = sh[0] + 1 + p.shake * 2.6 + bow * 1 + hug * 2 + reading * 2
-    const hy = sh[1] - 18 + reading * 3 + bow * 2.5 + Math.abs(p.nod) * 2.5 // chin up; lowered only a little for salam
+    const hy = sh[1] - 18 + reading * 3 + bow * 2.5 + Math.abs(p.nod) * 2.5 + Math.sin(p.phase * Math.PI * 4 - 1) * 0.6 * walk // chin up; lowered only a little for salam
     const turn = p.shake * 2.2
     const cloth2 = look.orna ?? look.top
     g.save(); g.translate(hx, hy + 8); g.scale(0.9, 0.9); g.translate(-hx, -hy - 8) // adult proportions
@@ -207,9 +214,10 @@ function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
       g.moveTo(hx + 3, hy - 15); g.bezierCurveTo(hx - 19, hy - 17, hx - 13, hy + 5, sh[0] - 11, sh[1] + 15)
       g.quadraticCurveTo(sh[0] + 2, sh[1] + 20, sh[0] + 9, sh[1] + 6); g.quadraticCurveTo(hx + 14, hy + 4, hx + 3, hy - 15)
     })
+    const drift = swingHem({ ...p, phase: p.phase - 0.09 }) + walk * 1.2 + Math.sin(p.t * 1.7 + p.x * 0.03) * 0.8
     if (look.head === 'long') path(g, look.hair, () => {
-      g.moveTo(hx, hy - 13); g.bezierCurveTo(hx - 17, hy - 12, hx - 9, hy + 12, hx - 15 - swingHem(p), hy + 29)
-      g.quadraticCurveTo(hx - 6, hy + 32, hx - 2, hy + 24); g.lineTo(hx + 2, hy)
+      g.moveTo(hx, hy - 13); g.bezierCurveTo(hx - 17, hy - 12, hx - 9, hy + 12, hx - 15 - drift, hy + 29)
+      g.quadraticCurveTo(hx - 6 - drift * 0.4, hy + 32, hx - 2, hy + 24); g.lineTo(hx + 2, hy)
     })
     if (look.head === 'bun') oval(g, hx - 11, hy + 3, 7, 7, look.hair)
     bone(g, [sh[0] + 1, sh[1] - 2], [hx - 0.5, hy + 6], 4.4, 3.9, shade(look.skin, -0.1))
@@ -217,10 +225,11 @@ function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
     skin.addColorStop(0, shade(look.skin, 0.14)); skin.addColorStop(1, shade(look.skin, -0.08))
     // side of the face: forehead, nose, lips, chin and jaw
     path(g, skin, () => {
-      g.moveTo(hx - 9, hy - 2); g.bezierCurveTo(hx - 10, hy - 15, hx + 9, hy - 15, hx + 9 + turn, hy - 4)
-      g.lineTo(hx + 12.5 + turn, hy + 2); g.quadraticCurveTo(hx + 13 + turn, hy + 4, hx + 9.5 + turn, hy + 4.2)
-      g.quadraticCurveTo(hx + 10.5 + turn, hy + 9, hx + 7, hy + 11.5); g.quadraticCurveTo(hx + 1, hy + 13, hx - 4, hy + 7)
-      g.quadraticCurveTo(hx - 9, hy + 4, hx - 9, hy - 2)
+      g.moveTo(hx - 9, hy - 2); g.bezierCurveTo(hx - 10, hy - 15, hx + 8.5, hy - 15, hx + 8.8 + turn, hy - 4)
+      g.quadraticCurveTo(hx + 8.4 + turn, hy - 2, hx + 9 + turn, hy - 1) // bridge of the nose
+      g.quadraticCurveTo(hx + 11.4 + turn, hy + 2.4, hx + 10.8 + turn, hy + 3.2); g.quadraticCurveTo(hx + 10.4 + turn, hy + 4.2, hx + 9 + turn, hy + 4.4)
+      g.quadraticCurveTo(hx + 10.2 + turn, hy + 7, hx + 9 + turn, hy + 8.4); g.quadraticCurveTo(hx + 9.6, hy + 11.4, hx + 6, hy + 12)
+      g.quadraticCurveTo(hx, hy + 12.5, hx - 4, hy + 7); g.quadraticCurveTo(hx - 9, hy + 4, hx - 9, hy - 2)
     })
     oval(g, hx - 3.6, hy + 0.5, 2.1, 3.1, shade(look.skin, -0.18))
     const closed = hug > 0.7 || bow > 0.5 || (p.t + p.x * 0.013) % 3.4 < 0.13 // lowered gaze during salam
@@ -231,12 +240,12 @@ function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
       line(g, [[ex - 1.7, hy - 2.5], [ex, hy - 3.1], [ex + 1.7, hy - 2.4]], 0.7, '#2a1a14')
     }
     // shading of nose, cheek and jaw
-    line(g, [[hx + 8 + turn, hy - 1], [hx + 10.5 + turn, hy + 3.4], [hx + 8.6 + turn, hy + 4]], 0.7, shade(look.skin, -0.3))
+    line(g, [[hx + 9.6 + turn, hy + 3.3], [hx + 8.4 + turn, hy + 3.9]], 0.6, shade(look.skin, -0.3)) // nostril only
     oval(g, hx - 1, hy + 5, 4.4, 3, 'rgba(70,30,15,.12)', 0.5)
     line(g, [[ex - 2.6, hy - 5], [ex + 0.5, hy - 6], [ex + 2.6, hy - 5.2]], woman ? 0.9 : 1.5, look.hair)
     const open = p.talk ? Math.abs(Math.sin(p.t * 13)) * 1.8 : 0
     if (open > 0.4) oval(g, hx + 7.5 + turn, hy + 7.4, 2, open, '#6d2f2a')
-    else line(g, [[hx + 5.5 + turn, hy + 7], [hx + 8 + turn, hy + 7.8], [hx + 10 + turn, hy + 6.8]], woman ? 1.2 : 1, woman ? '#9c4a50' : '#8a4a40')
+    else line(g, [[hx + 5.5 + turn, hy + 7], [hx + 7.6 + turn, hy + 7.5], [hx + 9.4 + turn, hy + 6.8]], woman ? 1.2 : 1, woman ? '#9c4a50' : '#8a4a40')
     if (woman) oval(g, hx + 3, hy + 3.5, 2.4, 1.5, 'rgba(225,110,110,.18)')
     if (look.beard) {
       line(g, [[hx + 5 + turn, hy + 5.8], [hx + 10.5 + turn, hy + 5.6]], 1.6, look.hair)
@@ -260,7 +269,16 @@ function person(g: G, p: Pose, layer: 'back' | 'body' | 'front') {
     line(g, [[sh[0] + 9, sh[1] + 4], [sh[0] + (woman ? 11 : 10), sh[1] + 17], [hip[0] + 8, hip[1] - 6]], 1.4, lit)
     if (look.head !== 'hijab') line(g, [[hx + 3, hy - 14.5], [hx + 9, hy - 11.5]], 1.3, lit)
     // scarf across the chest
-    if (woman && look.head !== 'hijab') line(g, [[sh[0] - 6, sh[1] + 2], [sh[0] + 9, sh[1] + 19], [sh[0] + 1, sh[1] - 1]], 3.6, cloth2)
+    if (woman && look.head !== 'hijab') {
+      const sway = swingHem({ ...p, phase: p.phase - 0.14 }) + walk * 2 + Math.sin(p.t * 2.4) * 0.9
+      path(g, shade(cloth2, -0.22), () => { // a soft drape from the shoulder, with its end hanging behind
+        g.moveTo(sh[0] - 7, sh[1]); g.quadraticCurveTo(sh[0] - 1, sh[1] + 10, sh[0] + 5, sh[1] - 2)
+        g.quadraticCurveTo(sh[0] + 11, sh[1] + 16, sh[0] - 1, sh[1] + 16); g.quadraticCurveTo(sh[0] - 7, sh[1] + 15, sh[0] - 8, sh[1] + 9)
+        g.quadraticCurveTo(sh[0] - 11, sh[1] + 22, sh[0] - 10 - sway, sh[1] + 36); g.lineTo(sh[0] - 16 - sway, sh[1] + 34)
+        g.quadraticCurveTo(sh[0] - 13, sh[1] + 14, sh[0] - 7, sh[1])
+      })
+      line(g, [[sh[0] - 5, sh[1] + 4], [sh[0], sh[1] + 11], [sh[0] + 6, sh[1] + 5]], 0.8, shade(cloth2, 0.12)) // fold
+    }
   }
   g.restore()
 }
@@ -303,7 +321,9 @@ function glass(g: G, x: number, y: number, w: number, h: number, r: () => number
   const sky = g.createLinearGradient(x, y, x + w, y + h)
   sky.addColorStop(0, '#a9d2ff'); sky.addColorStop(0.5, '#4f7fb8'); sky.addColorStop(1, '#23436e')
   box(g, x, y, w, h, sky)
-  if (r() < 0.45) path(g, 'rgba(255,244,210,.75)', () => { g.moveTo(x + w * 0.5, y); g.lineTo(x + w * 0.85, y); g.lineTo(x + w * 0.25, y + h); g.lineTo(x, y + h); g.closePath() })
+  const roof = h * (0.5 + r() * 0.4) // the buildings across the street, mirrored in the pane
+  box(g, x, y + roof, w, h - roof, 'rgba(38,48,66,.38)')
+  if (r() < 0.25) path(g, 'rgba(255,240,215,.16)', () => { g.moveTo(x + w * 0.5, y); g.lineTo(x + w, y); g.lineTo(x + w * 0.3, y + h); g.lineTo(x, y + h); g.closePath() })
 }
 function window_(g: G, x: number, y: number, w: number, h: number, frame: string, r: () => number) {
   box(g, x - 1.5, y - 1.5, w + 3, h + 3, frame)
@@ -338,16 +358,16 @@ function building(g: G, x: number, w: number, h: number, kind: number, r: () => 
     for (let i = 0; i < w * h / 14; i++) box(g, x + r() * (w - 1), top + r() * (h - 1), 1, 1, r() < 0.5 ? 'rgba(255,255,255,.22)' : 'rgba(40,40,50,.14)')
   }
   if (kind === 3) { // glass tower
-    for (let y = top + 5; y < HORIZON - 34; y += 14) for (let wx = x + 4; wx + 12 <= x + w - 2; wx += 13) glass(g, wx, y, 12, 12.5, r)
+    for (let y = top + 5; y < HORIZON - 68; y += 14) for (let wx = x + 4; wx + 12 <= x + w - 2; wx += 13) glass(g, wx, y, 12, 12.5, r)
   } else {
     const cols = Math.floor((w - 8) / 17), gap = (w - cols * 10) / (cols + 1)
-    for (let y = top + 12; y < HORIZON - 44; y += 21) {
+    for (let y = top + 12; y < HORIZON - 74; y += 21) {
       for (let i = 0; i < cols; i++) window_(g, x + gap + i * (10 + gap), y, 10, 12, kind === 2 ? '#6d6a66' : '#efe9dc', r)
       if (kind === 2) { box(g, x, y + 16, w, 2.5, '#b7b0a3'); box(g, x, y + 18.5, w, 1.5, 'rgba(0,0,0,.15)') }
     }
   }
   if (kind === 2 || kind === 4 || kind === 0) { // balconies with railings
-    for (let y = top + 12 + 21; y < HORIZON - 56; y += 42) {
+    for (let y = top + 12 + 21; y < HORIZON - 84; y += 42) {
       const bx = x + 5 + r() * (w - 36), bw = 26
       box(g, bx, y + 14, bw, 3, '#d6d0c4'); box(g, bx + 1, y + 17, bw, 2.5, 'rgba(0,0,0,.28)')
       for (let rx = bx + 1; rx < bx + bw; rx += 3) box(g, rx, y + 6, 0.8, 8, '#2b3038')
@@ -357,7 +377,7 @@ function building(g: G, x: number, w: number, h: number, kind: number, r: () => 
   }
   // weathering: rain streaks and the odd air-conditioner
   for (let i = 0; i < 9; i++) {
-    const sx = x + 2 + r() * (w - 5), sy2 = top + 4 + r() * (h - 70), len = 8 + r() * 26
+    const sx = x + 2 + r() * (w - 5), sy2 = top + 4 + r() * (h - 104), len = 8 + r() * 26
     const drip = g.createLinearGradient(0, sy2, 0, sy2 + len)
     drip.addColorStop(0, 'rgba(50,40,30,.2)'); drip.addColorStop(1, 'rgba(50,40,30,0)')
     box(g, sx, sy2, 0.8 + r() * 1.6, len, drip)
@@ -366,25 +386,32 @@ function building(g: G, x: number, w: number, h: number, kind: number, r: () => 
   if (r() < 0.5) { box(g, x + 8, top - 15, 13, 11, '#5b6470'); box(g, x + 8, top - 15, 13, 2, '#8a939e'); line(g, [[x + 28, top - 4], [x + 28, top - 22]], 0.8, '#4a505c') }
   if (r() < 0.65) { // rain pipe
     const px = x + 2 + (r() < 0.5 ? 0 : w - 7)
-    box(g, px, top + 3, 2, h - 36, '#6f7276'); box(g, px + 2, top + 3, 1, h - 36, 'rgba(0,0,0,.22)')
-    for (let y = top + 10; y < HORIZON - 36; y += 22) box(g, px - 0.8, y, 3.6, 2, '#4d5055')
+    box(g, px, top + 3, 2, h - 64, '#6f7276'); box(g, px + 2, top + 3, 1, h - 64, 'rgba(0,0,0,.22)')
+    for (let y = top + 10; y < HORIZON - 64; y += 22) box(g, px - 0.8, y, 3.6, 2, '#4d5055')
   }
   path(g, shade(base, -0.42), () => { g.moveTo(x, top); g.lineTo(x - 7, top + 7); g.lineTo(x - 7, HORIZON); g.lineTo(x, HORIZON); g.closePath() })
-  for (let y = top + 16; y < HORIZON - 40; y += 21) path(g, 'rgba(170,205,240,.55)', () => { g.moveTo(x - 5.5, y + 2.5); g.lineTo(x - 2, y - 1); g.lineTo(x - 2, y + 9); g.lineTo(x - 5.5, y + 12.5); g.closePath() })
+  for (let y = top + 16; y < HORIZON - 68; y += 21) path(g, 'rgba(170,205,240,.55)', () => { g.moveTo(x - 5.5, y + 2.5); g.lineTo(x - 2, y - 1); g.lineTo(x - 2, y + 9); g.lineTo(x - 5.5, y + 12.5); g.closePath() })
   box(g, x, HORIZON - 5, w, 5, 'rgba(10,10,20,.3)') // darker where the wall meets the ground
   // roof line
   box(g, x - 2, top - 4, w + 4, 5, '#cfc7b6'); box(g, x - 2, top + 1, w + 4, 2, 'rgba(0,0,0,.22)')
   box(g, x - 2, top - 4, w + 4, 1.2, '#fff3d4')
   // ground floor: shop with glass front and cloth awning
-  const sy = HORIZON - 30
-  box(g, x + 2, sy, w - 4, 30, '#4a3a30')
-  glass(g, x + 5, sy + 9, w - 24, 19, r); box(g, x + w - 17, sy + 8, 12, 22, '#6b4b32'); box(g, x + w - 8, sy + 19, 1.6, 3, '#e8c46a')
+  const sy = HORIZON - 58
+  box(g, x + 2, sy, w - 4, 58, '#4a3a30')
+  glass(g, x + 5, sy + 15, w - 28, 37, r); box(g, x + 5, sy + 52, w - 28, 6, '#6e655c') // display window on its plinth
+  line(g, [[x + 5 + (w - 28) / 2, sy + 15], [x + 5 + (w - 28) / 2, sy + 52]], 1, '#3a2f28')
+  box(g, x + w - 21, sy + 13, 17, 45, '#6b4b32'); glass(g, x + w - 18, sy + 17, 11, 20, r); box(g, x + w - 8, sy + 39, 1.6, 4, '#e8c46a') // door
+  for (let i = 0, sx = x + 9; sx < x + w - 30; sx += 9, i++) // dim goods behind the glass
+    box(g, sx, sy + 40 - (i % 3) * 4, 6, 12 + (i % 3) * 4, ['rgba(120,70,45,.4)', 'rgba(210,170,110,.35)', 'rgba(40,60,80,.4)'][i % 3])
+  const under = g.createLinearGradient(0, sy + 10, 0, sy + 30)
+  under.addColorStop(0, 'rgba(10,12,24,.55)'); under.addColorStop(1, 'rgba(10,12,24,0)')
+  box(g, x + 2, sy + 10, w - 4, 20, under)
   const aw = ['#c9463d', '#2f7d5f', '#2d5fae', '#c98a2b'][Math.floor(r() * 4)]
   for (let i = 0, ax = x + 1; ax < x + w - 1; ax += 7, i++) {
     const a = Math.min(7, x + w - 1 - ax), fill = i % 2 ? '#f4efe4' : aw
-    box(g, ax, sy, a, 7, fill); oval(g, ax + a / 2, sy + 7, a / 2, 2.4, fill)
+    box(g, ax, sy, a, 10, fill); oval(g, ax + a / 2, sy + 10, a / 2, 2.4, fill)
   }
-  box(g, x + 1, sy + 9.5, w - 2, 2, 'rgba(0,0,0,.18)')
+  box(g, x + 1, sy + 12.5, w - 2, 3, 'rgba(0,0,0,.2)')
   // warm sunlight on the right side, shade on the left
   const sun = g.createLinearGradient(x, 0, x + w, 0)
   sun.addColorStop(0, 'rgba(20,28,60,.28)'); sun.addColorStop(0.45, 'rgba(20,28,60,0)'); sun.addColorStop(1, 'rgba(255,198,110,.28)')
@@ -398,7 +425,7 @@ function paintCity(g: G) {
   while (x < CITY) {
     const w = Math.min(CITY - x, 54 + Math.floor(r() * 28))
     if (w < 40) break
-    building(g, x + 8, w - 10, 96 + Math.floor(r() * 62), [0, 1, 3, 2, 4, 1, 0, 3][i++ % 8], r)
+    building(g, x + 8, w - 10, 130 + Math.floor(r() * 62), [0, 1, 3, 2, 4, 1, 0, 3][i++ % 8], r)
     x += w
   }
   // air between the camera and the street: less contrast than the people in front
@@ -425,24 +452,24 @@ function paintRoad(g: G) {
   const r = seeded(5), top = HORIZON
   box(g, 0, top, ROAD, 13, '#b8b0a4')
   for (let x = 0; x < ROAD; x += 18) { line(g, [[x + 5, top], [x, top + 13]], 0.8, '#8f877b'); box(g, x + 2, top + 1, 14, 1, 'rgba(255,255,255,.35)') }
-  for (let x = 0; x < ROAD; x += 24) { box(g, x, top + 13, 12, 5, '#f0c53c'); box(g, x + 12, top + 13, 12, 5, '#2a2b30') }
+  for (let x = 0; x < ROAD; x += 24) { box(g, x, top + 13, 12, 5, '#c9a956'); box(g, x + 12, top + 13, 12, 5, '#45464a') }
   box(g, 0, top + 13, ROAD, 1.2, 'rgba(255,255,255,.55)')
   const y0 = top + 18
   const tar = g.createLinearGradient(0, y0, 0, H)
-  tar.addColorStop(0, '#4b4d54'); tar.addColorStop(1, '#2c2d32')
+  tar.addColorStop(0, '#66676b'); tar.addColorStop(1, '#45464b')
   box(g, 0, y0, ROAD, H - y0, tar)
-  for (let i = 0; i < 2600; i++) {
-    const y = y0 + r() * (H - y0 - 1), size = 0.5 + r() * 1.2 * ((y - y0) / (H - y0) + 0.3)
-    box(g, r() * (ROAD - 2), y, size, size * 0.8, ['#787a82', '#1d1e22', '#5f6068', '#9a968c', '#232428'][i % 5])
+  for (let i = 0; i < 3200; i++) {
+    const near = r(), size = 0.35 + near * 0.75 // stones look bigger close to us
+    box(g, r() * (ROAD - 2), y0 + near * (H - y0 - 1), size, size * 0.6, ['rgba(190,188,182,.22)', 'rgba(20,20,24,.28)', 'rgba(150,146,138,.18)'][i % 3])
   }
   // tyre marks, repaired patches, cracks and a drain
   for (const y of [y0 + 9, H - 22]) box(g, 0, y, ROAD, 4.5, 'rgba(8,8,10,.2)')
-  for (const [px, py, pw] of [[46, y0 + 6, 38], [214, H - 19, 52]]) path(g, 'rgba(18,19,23,.5)', () => { g.moveTo(px, py); g.lineTo(px + pw, py + 1); g.lineTo(px + pw - 4, py + 9); g.lineTo(px + 3, py + 8); g.closePath() })
-  for (let c = 0; c < 5; c++) {
+  for (const [px, py, pw] of [[46, y0 + 6, 38], [214, H - 19, 52]]) path(g, 'rgba(30,31,36,.28)', () => { g.moveTo(px, py); g.lineTo(px + pw, py + 1); g.lineTo(px + pw - 4, py + 9); g.lineTo(px + 3, py + 8); g.closePath() })
+  for (let c = 1; c < 5; c += 2) {
     let cx = 25 + c * 68 + r() * 20, cy = y0 + 3 + r() * 10
     const pts: V[] = [[cx, cy]]
     for (let i = 0; i < 6; i++) { cx += r() * 10 - 3; cy += r() * 5; pts.push([cx, Math.min(H - 2, cy)]) }
-    line(g, pts, 0.8, 'rgba(8,8,10,.7)'); line(g, pts.map(([a, b]) => [a + 0.8, b + 0.5] as V), 0.5, 'rgba(190,190,190,.22)')
+    line(g, pts, 0.5, 'rgba(15,15,18,.45)')
   }
   box(g, 150, top + 19, 22, 5, '#15161a')
   for (let x = 152; x < 171; x += 4) box(g, x, top + 19.5, 1.6, 4, '#6d7077')
@@ -493,22 +520,17 @@ function flyingBird(g: G, f: Flyer, t: number) {
   const x = mod(f.start + t * f.speed + Math.sin(t * 0.5 + f.start) * 11, 500) - 70 // speeds up and slows down
   const y = f.y + Math.sin(t * 0.6 + f.start) * 7
   const gliding = Math.sin(t * f.glide * 2 + f.start) > 0.25
-  const wing = gliding ? -0.16 + Math.sin(t * 1.3 + f.start) * 0.07 : Math.sin(t * f.beat + f.start) * 0.9
+  const lift = gliding ? 0.35 + Math.sin(t * 1.3 + f.start) * 0.08 : Math.sin(t * f.beat + f.start)
   g.save(); g.translate(x, y); g.scale(f.size * (f.speed < 0 ? -1 : 1), f.size)
-  const half = (back: boolean) => { // one wing with separate flight feathers at the tip
-    const k = back ? 0.75 : 1, ex = -1 - Math.abs(wing) * 2, ey = -wing * 6 * k
-    const tx = -5 * k, ty = -wing * 13 * k - (back ? 2 : 0)
-    path(g, back ? '#6d6761' : '#4a433d', () => {
-      g.moveTo(3, -1); g.quadraticCurveTo(ex + 4, ey - 1, tx, ty)
-      g.lineTo(tx - 2.4, ty + 0.8); g.lineTo(tx - 1.2, ty + 1.8); g.lineTo(tx - 3.4, ty + 2.6)
-      g.quadraticCurveTo(ex - 3, ey + 2.5, -4, 1); g.closePath()
-    })
-  }
-  half(true)
-  path(g, '#3f3832', () => { g.moveTo(-5, -0.5); g.lineTo(-13, -2.2); g.lineTo(-11.5, 0.6); g.lineTo(-13, 2.4); g.lineTo(-5, 1.6); g.closePath() })
-  oval(g, 0, 0.4, 7.4, 2.6, '#55493f'); oval(g, 1.4, 1.5, 5, 1.5, '#a99c8c'); oval(g, 6.6, -0.8, 2.6, 2.2, '#3f3832')
-  path(g, '#caa04a', () => { g.moveTo(8.8, -1.4); g.lineTo(11.6, -0.5); g.lineTo(8.8, 0.2); g.closePath() })
-  half(false)
+  // seen from far below: two long, thin, pointed wings and a small body
+  const wing = (side: 1 | -1, color: string) => path(g, color, () => {
+    const tx = side * 12, ty = -lift * 8 + (side < 0 ? 0 : 1)
+    g.moveTo(2, 0); g.quadraticCurveTo(side * 6, -lift * 8 - 3, tx, ty)
+    g.quadraticCurveTo(side * 5, -lift * 4, -2, 1); g.closePath()
+  })
+  wing(-1, 'rgba(62,62,70,.7)'); wing(1, 'rgba(48,46,52,.85)')
+  oval(g, 0, 0.5, 4.2, 1.3, '#38343a'); oval(g, 3.8, 0, 1.5, 1.2, '#38343a')
+  path(g, '#38343a', () => { g.moveTo(-3, 0); g.lineTo(-7.5, -0.8); g.lineTo(-7, 1.8); g.closePath() })
   g.restore()
 }
 // A small bird resting on a branch: looks about, shuffles, now and then flicks a wing
@@ -547,6 +569,7 @@ function bunch(kind: number, variant: number, dpr: number) {
       oval(g, x - 0.7, y + 0.9, len, len * 0.46, 'rgba(8,26,14,.45)', turn) // shade cast on the leaf below
       oval(g, x, y, len, len * 0.46, c, turn)
     }
+    if (variant > 2) { g.globalCompositeOperation = 'source-atop'; box(g, 0, 0, 46, 36, 'rgba(6,24,30,.34)') } // shaded side
   })
 }
 type Clump = { dx: number; dy: number; v: number; ph: number }
@@ -576,10 +599,11 @@ function tree(g: G, art: Art, x: number, y: number, kind: number, t: number) {
     const high = -c.dy / 120
     const sway = Math.sin(t * 1.5 + c.ph) * 1.5 * wind * high
     const cx = x + c.dx + sway, cy = y + c.dy + Math.sin(t * 2.1 + c.ph) * 0.5 * wind
-    if (i % 4) { g.drawImage(art.leaves[kind][c.v], cx - 27, cy - 21, 54, 42); return }
+    const v = c.dy - c.dx * 0.6 > -88 ? c.v + 3 : c.v // lower left is turned away from the sun
+    if (i % 4) { g.drawImage(art.leaves[kind][v], cx - 27, cy - 21, 54, 42); return }
     // some bunches also turn in the wind (turning all of them is too heavy for small phones)
     g.save(); g.translate(cx, cy); g.rotate(Math.sin(t * 2.6 + c.ph) * 0.06 * wind)
-    g.drawImage(art.leaves[kind][c.v], -27, -21, 54, 42)
+    g.drawImage(art.leaves[kind][v], -27, -21, 54, 42)
     g.restore()
   })
   g.save(); g.globalCompositeOperation = 'lighter' // sunlight coming through the leaves
@@ -596,6 +620,7 @@ function tree(g: G, art: Art, x: number, y: number, kind: number, t: number) {
   // a twig with a bird on it, clear of the leaves
   const side = kind === 1 ? -1 : 1, bx = x + side * 25, by = y - 52 + Math.sin(t * 1.3 + kind) * 0.7 * wind
   bone(g, [x + side * 2, y - 40], [bx + side * 9, by], 2, 0.8, bark)
+  g.drawImage(art.leaves[kind][3], bx + side * 2, by - 10, 22, 17) // leaves at the end of the twig
   perched(g, bx, by + 0.5, t, kind * 2 + 1, side === 1 ? -1 : 1)
 }
 
@@ -610,6 +635,7 @@ const PASSERS: Passer[] = [
   { x: 134, v: -19, s: 0.55, y: 5.8, look: MEN[1] },
 ].sort((a, b) => a.y - b.y) as Passer[]
 function passers(g: G, far: number, t: number) {
+  flat = true
   PASSERS.forEach((q, i) => {
     const x = mod(q.x + q.v * t - far, 660) - 120
     if (x < -40 || x > W + 40) return
@@ -627,22 +653,25 @@ function passers(g: G, far: number, t: number) {
     for (const layer of ['back', 'body', 'front'] as const) person(g, person_, layer)
     g.restore()
   })
+  flat = false
 }
 
-type Art = { sky: HTMLCanvasElement; city: HTMLCanvasElement; road: HTMLCanvasElement; clouds: HTMLCanvasElement[]; leaves: HTMLCanvasElement[][]; grade: HTMLCanvasElement }
+type Art = { sky: HTMLCanvasElement; city: HTMLCanvasElement; road: HTMLCanvasElement; clouds: HTMLCanvasElement[]; leaves: HTMLCanvasElement[][]; grade: HTMLCanvasElement; heaven: HTMLCanvasElement }
 function slide(g: G, img: HTMLCanvasElement, width: number, offset: number, top = 0, bottom = H) {
   const k = img.height / H
   for (let x = -mod(offset, width); x < W; x += width) g.drawImage(img, 0, top * k, img.width, (bottom - top) * k, x, top, width + 0.5, bottom - top)
 }
-function street(g: G, art: Art, far: number, t: number) {
+function paintHeaven(g: G) {
   const sky = g.createLinearGradient(0, 0, 0, HORIZON)
   sky.addColorStop(0, '#4f88cf'); sky.addColorStop(0.45, '#8fbbe6'); sky.addColorStop(0.78, '#cfdeeb'); sky.addColorStop(1, '#eadfce')
   g.fillStyle = sky; g.fillRect(0, 0, W, H)
   // sun with its glow
   const glow = g.createRadialGradient(312, 34, 4, 312, 34, 120)
-  glow.addColorStop(0, 'rgba(255,246,205,.95)'); glow.addColorStop(0.25, 'rgba(255,220,140,.45)'); glow.addColorStop(1, 'rgba(255,220,140,0)')
+  glow.addColorStop(0, 'rgba(255,255,244,1)'); glow.addColorStop(0.09, 'rgba(255,250,222,.97)'); glow.addColorStop(0.15, 'rgba(255,236,176,.62)'); glow.addColorStop(0.3, 'rgba(255,220,140,.45)'); glow.addColorStop(1, 'rgba(255,220,140,0)')
   g.fillStyle = glow; g.fillRect(150, 0, W - 150, 170)
-  oval(g, 312, 34, 15, 15, '#fff7d6')
+}
+function street(g: G, art: Art, far: number, t: number) {
+  g.drawImage(art.heaven, 0, 0, W, H)
   // clouds drift slowly, each at its own pace
   ;[[20, 6, 150, 1.6], [190, 34, 118, 1.1], [330, 2, 96, 0.8], [110, 66, 84, 0.55], [420, 52, 130, 1.35]].forEach(([x0, y, w, v], i) => {
     const x = mod(x0 + t * v - far * 0.03, 560) - 150
@@ -655,21 +684,23 @@ function street(g: G, art: Art, far: number, t: number) {
   const haze = g.createLinearGradient(0, HORIZON - 110, 0, HORIZON)
   haze.addColorStop(0, 'rgba(226,232,238,0)'); haze.addColorStop(1, 'rgba(226,232,238,.6)')
   g.fillStyle = haze; g.fillRect(0, HORIZON - 110, W, 110)
-  slide(g, art.city, CITY, far * 0.34, 50, HORIZON)
+  slide(g, art.city, CITY, far * 0.34, 0, HORIZON)
   // glints where the sun bounces off window glass
-  for (let i = 0; i < 5; i++) {
-    const k = Math.max(0, Math.sin(t * 1.7 + i * 2.3))
-    if (k < 0.5) continue
-    const x = mod(i * 163 + 40 - far * 0.34, 520) - 60, y = 128 + ((i * 47) % 70), s = (k - 0.5) * 16
-    line(g, [[x - s, y], [x + s, y]], 1, 'rgba(255,255,255,.95)'); line(g, [[x, y - s], [x, y + s]], 1, 'rgba(255,255,255,.95)')
-    oval(g, x, y, s * 0.3, s * 0.3, 'rgba(255,250,220,.9)')
+  for (let i = 0; i < 3; i++) {
+    const k = Math.max(0, Math.sin(t * 1.1 + i * 2.3) - 0.6) * 2.5
+    if (!k) continue
+    const x = mod(i * 197 + 40 - far * 0.34, 520) - 60, y = 128 + ((i * 47) % 40)
+    const spot = g.createRadialGradient(x, y, 0, x, y, 6)
+    spot.addColorStop(0, `rgba(255,248,225,${0.7 * k})`); spot.addColorStop(1, 'rgba(255,248,225,0)')
+    g.fillStyle = spot; g.fillRect(x - 6, y - 6, 12, 12)
   }
   slide(g, art.road, ROAD, far, HORIZON, H)
   for (let i = 0; i < 3; i++) { // trees and lamp posts at the edge of the pavement, moving with the ground
     const x = mod(i * 220 - far + 40, 660) - 90, y = HORIZON + 6
     tree(g, art, x, y, i, t)
-    line(g, [[x + 110, y], [x + 110, y - 96], [x + 121, y - 96]], 2.4, '#3d4458'); line(g, [[x + 111, y - 4], [x + 111, y - 94]], 0.8, 'rgba(255,225,160,.8)')
-    oval(g, x + 122, y - 94, 4.2, 3, '#ffe9b0')
+    line(g, [[x + 110, y], [x + 110, y - 96], [x + 121, y - 96]], 2.4, '#3d4458'); line(g, [[x + 111, y - 4], [x + 111, y - 94]], 0.6, 'rgba(255,225,180,.3)')
+    oval(g, x + 122, y - 94.5, 4.8, 2.6, '#444b5c'); oval(g, x + 122, y - 93, 3.4, 1.5, '#c3cdd6') // switched off in daylight
+    softSpot(g, x + 82, y + 1.5, 32, 2.2, 0.38); softSpot(g, x + 110, y + 0.5, 5, 2, 0.5)
   }
   // the sun shining back from the road
   g.save(); g.translate(262, H - 14); g.scale(1, 0.16)
@@ -679,12 +710,17 @@ function street(g: G, art: Art, far: number, t: number) {
   g.restore()
 }
 // One sun, high on the right: every shadow is soft, darkest where something touches the ground, and falls to the left
+let spot: HTMLCanvasElement | null = null // painted once, then only stretched and faded
 function softSpot(g: G, x: number, y: number, rx: number, ry: number, a: number) {
-  g.save(); g.translate(x, y); g.scale(rx, ry)
-  const fade = g.createRadialGradient(0, 0, 0, 0, 0, 1)
-  fade.addColorStop(0, `rgba(6,8,16,${a})`); fade.addColorStop(0.55, `rgba(6,8,16,${a * 0.65})`); fade.addColorStop(1, 'rgba(6,8,16,0)')
-  g.fillStyle = fade; g.fillRect(-1, -1, 2, 2)
-  g.restore()
+  spot ??= sheet(64, 64, 1, (s) => {
+    const fade = s.createRadialGradient(32, 32, 0, 32, 32, 32)
+    fade.addColorStop(0, 'rgba(6,8,16,1)'); fade.addColorStop(0.55, 'rgba(6,8,16,.65)'); fade.addColorStop(1, 'rgba(6,8,16,0)')
+    box(s, 0, 0, 64, 64, fade)
+  })
+  const before = g.globalAlpha
+  g.globalAlpha = before * a
+  g.drawImage(spot, x - rx, y - ry, rx * 2, ry * 2)
+  g.globalAlpha = before
 }
 function groundShadow(g: G, x: number, k = 1) {
   softSpot(g, x - 24 * k, GROUND + 4 * k, 44 * k, 6.5 * k, 0.4)
@@ -726,8 +762,8 @@ export default function WalkScene(props: Props) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
     const art: Art = { sky: sheet(CITY, H, dpr, paintSkyline), city: sheet(CITY, H, dpr, paintCity), road: sheet(ROAD, H, dpr, paintRoad),
       clouds: [cloud(3, 300, 135), cloud(11, 300, 135), cloud(29, 300, 135)],
-      leaves: [0, 1, 2].map((k) => [0, 1, 2].map((v) => bunch(k, v, dpr))),
-      grade: sheet(W, H, dpr, paintGrade),
+      leaves: [0, 1, 2].map((k) => [0, 1, 2, 3, 4, 5].map((v) => bunch(k, v, dpr))),
+      grade: sheet(W, H, dpr, paintGrade), heaven: sheet(W, H, dpr, paintHeaven),
     }
 
     type Step = 'idle' | 'walk' | 'ask' | 'no' | 'bye' | 'yes' | 'meet'
