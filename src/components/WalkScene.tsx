@@ -762,7 +762,7 @@ export default function WalkScene(props: Props) {
   useEffect(() => {
     const c = ref.current!
     const g = c.getContext('2d')!
-    let dpr = Math.max(2, Math.min(3, window.devicePixelRatio || 1))
+    let dpr = Math.max(1.5, Math.min(2, window.devicePixelRatio || 1))
     let frames = 0, spent = 0
     c.width = W * dpr; c.height = H * dpr
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -798,14 +798,25 @@ export default function WalkScene(props: Props) {
     // the movement is always worked out in equal small steps, so a slow phone does not make it jump
     const STEP = 1 / 60
     let pending = 0
+    // Buttons come first: the picture is drawn only part of the time, and waits while a finger touches the screen
+    let nextDraw = 0, held = 0, drawnAt = 0
+    const hold = () => { held = performance.now() + 400 }
+    window.addEventListener('pointerdown', hold, { capture: true, passive: true })
+    window.addEventListener('pointerup', hold, { capture: true, passive: true })
     const frame = (now: number) => {
+      raf = requestAnimationFrame(frame)
+      // how long the last picture really took shows when the next screen refresh arrives: rest twice that long
+      if (drawnAt) { nextDraw = Math.max(nextDraw, now + (now - drawnAt) * 2 - 17); drawnAt = 0 }
+      if (now < held || now < nextDraw) return
+      const began = performance.now()
+      const calm = !live.current.searching && !live.current.found
       const gap = (now - last) / 1000
       last = now; pending += Math.min(0.1, gap)
       // a phone that stays under about 40 pictures a second gets a slightly softer picture instead of a jerky one
-      if (gap < 0.5) { spent += gap; frames++ }
-      if (frames === 45) {
-        if (spent / frames > 0.026 && dpr > 1.5) {
-          dpr = dpr > 2 ? 2 : 1.5
+      if (!calm && gap < 0.5) { spent += gap; frames++ }
+      if (frames === 30) {
+        if (spent / frames > 0.06 && dpr > 1.5) {
+          dpr = 1.5
           c.width = W * dpr; c.height = H * dpr
           g.setTransform(dpr, 0, 0, dpr, 0, 0)
         }
@@ -908,10 +919,16 @@ export default function WalkScene(props: Props) {
         } else if (t > 0.4 && t < 1.9) bubble(g, me.x, 'আসসালামু আলাইকুম', true, smooth((t - 0.4) * 5))
         else if (t >= 1.9) bubble(g, them.x, 'ওয়ালাইকুমুস সালাম', false, smooth((t - 1.9) * 5))
       }
-      raf = requestAnimationFrame(frame)
+      // at most 30 pictures a second (12 when nothing is happening); a slow phone gets longer rests
+      nextDraw = now + (calm ? 80 : 30)
+      drawnAt = began
     }
     raf = requestAnimationFrame(frame)
-    return () => cancelAnimationFrame(raf)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('pointerdown', hold, { capture: true })
+      window.removeEventListener('pointerup', hold, { capture: true })
+    }
   }, [])
 
   // People who turned motion off should not wait for the walking to finish
