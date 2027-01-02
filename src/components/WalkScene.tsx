@@ -435,15 +435,10 @@ function paintCity(g: G) {
   box(g, 0, 0, CITY, HORIZON, air)
   g.globalCompositeOperation = 'source-over'
 }
-function soften(img: HTMLCanvasElement, blur: number) {
-  return sheet(img.width, img.height, 1, (g) => { g.filter = `blur(${blur}px)`; g.drawImage(img, 0, 0) })
-}
 function paintSkyline(g: G) {
   const r = seeded(19)
-  // farthest towers, almost lost in the air, and everything far away slightly out of focus
-  g.filter = 'blur(1.1px)'
+  // farthest towers, almost lost in the air (no blur filter: it takes seconds on a phone)
   for (let x = 12; x < CITY - 30; x += 58) box(g, x, HORIZON - 125 - r() * 70, 27, 200, 'rgba(176,196,226,.6)')
-  g.filter = 'blur(0.5px)'
   for (let x = 0; x < CITY; x += 45) {
     const h = 90 + r() * 100
     box(g, x + 2, HORIZON - h, 38, h, r() < 0.5 ? '#aabdd8' : '#bbcce2')
@@ -754,6 +749,16 @@ function paintGrade(g: G) {
   box(g, 0, 0, W, H, edge)
 }
 
+let painted: Art | null = null // kept, so coming back to the page is instant
+function paintArt(dpr: number): Art {
+  return { sky: sheet(CITY, H, dpr, paintSkyline), city: sheet(CITY, H, dpr, paintCity), road: sheet(ROAD, H, dpr, paintRoad),
+    clouds: [cloud(3, 150, 68), cloud(11, 150, 68), cloud(29, 150, 68)],
+    leaves: [0, 1, 2].map((k) => [0, 1, 2, 3, 4, 5].map((v) => bunch(k, v, dpr))),
+    grade: sheet(W, H, dpr, paintGrade), heaven: sheet(W, H, dpr, paintHeaven),
+  }
+
+}
+
 export default function WalkScene(props: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
   const live = useRef(props)
@@ -762,16 +767,10 @@ export default function WalkScene(props: Props) {
   useEffect(() => {
     const c = ref.current!
     const g = c.getContext('2d')!
-    let dpr = Math.max(1.5, Math.min(2, window.devicePixelRatio || 1))
-    let frames = 0, spent = 0
+    const dpr = 1.5 // enough on a small screen, and much lighter to draw than the phone's full sharpness
     c.width = W * dpr; c.height = H * dpr
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
-    const art: Art = { sky: sheet(CITY, H, dpr, paintSkyline), city: soften(sheet(CITY, H, dpr, paintCity), 0.5 * dpr), road: sheet(ROAD, H, dpr, paintRoad),
-      clouds: [cloud(3, 300, 135), cloud(11, 300, 135), cloud(29, 300, 135)],
-      leaves: [0, 1, 2].map((k) => [0, 1, 2, 3, 4, 5].map((v) => bunch(k, v, dpr))),
-      grade: sheet(W, H, dpr, paintGrade), heaven: sheet(W, H, dpr, paintHeaven),
-    }
-
+    let art = painted, waited = 0
     type Step = 'idle' | 'walk' | 'ask' | 'no' | 'bye' | 'yes' | 'meet'
     let step: Step = 'idle', t = 0, clock = 0, far = 0, phase = 0, walk = 0, n = 0, told = false
     let npcX = W + 40, oldX = -200
@@ -798,30 +797,18 @@ export default function WalkScene(props: Props) {
     // the movement is always worked out in equal small steps, so a slow phone does not make it jump
     const STEP = 1 / 60
     let pending = 0
-    // Buttons come first: the picture is drawn only part of the time, and waits while a finger touches the screen
-    let nextDraw = 0, held = 0, drawnAt = 0
-    const hold = () => { held = performance.now() + 400 }
-    window.addEventListener('pointerdown', hold, { capture: true, passive: true })
-    window.addEventListener('pointerup', hold, { capture: true, passive: true })
+    let nextDraw = 0, drawnAt = 0
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame)
       // how long the last picture really took shows when the next screen refresh arrives: rest twice that long
       if (drawnAt) { nextDraw = Math.max(nextDraw, now + (now - drawnAt) * 2 - 17); drawnAt = 0 }
-      if (now < held || now < nextDraw) return
+      if (now < nextDraw) return
+      // let the page and its buttons appear first
+      if (!art) { if (waited++ < 2) return; art = painted = paintArt(dpr); return }
       const began = performance.now()
       const calm = !live.current.searching && !live.current.found
       const gap = (now - last) / 1000
       last = now; pending += Math.min(0.1, gap)
-      // a phone that stays under about 40 pictures a second gets a slightly softer picture instead of a jerky one
-      if (!calm && gap < 0.5) { spent += gap; frames++ }
-      if (frames === 30) {
-        if (spent / frames > 0.06 && dpr > 1.5) {
-          dpr = 1.5
-          c.width = W * dpr; c.height = H * dpr
-          g.setTransform(dpr, 0, 0, dpr, 0, 0)
-        }
-        frames = 0; spent = 0
-      }
       const L = live.current
       for (; pending >= STEP; pending -= STEP) {
       const dt = STEP
@@ -926,8 +913,6 @@ export default function WalkScene(props: Props) {
     raf = requestAnimationFrame(frame)
     return () => {
       cancelAnimationFrame(raf)
-      window.removeEventListener('pointerdown', hold, { capture: true })
-      window.removeEventListener('pointerup', hold, { capture: true })
     }
   }, [])
 
