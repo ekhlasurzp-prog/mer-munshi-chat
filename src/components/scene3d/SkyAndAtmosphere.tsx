@@ -36,7 +36,6 @@ const CLOUDS = [
   { x0: -48, y: 26, z: -95, w: 36, h: 16, v: 0.45 },
   { x0: 12, y: 31, z: -125, w: 46, h: 20, v: 0.32 },
   { x0: 68, y: 22, z: -85, w: 32, h: 14, v: 0.55 },
-  { x0: -18, y: 36, z: -150, w: 54, h: 22, v: 0.26 },
 ]
 
 export default function SkyAndAtmosphere({
@@ -77,25 +76,11 @@ export default function SkyAndAtmosphere({
     <>
       <fog attach="fog" args={['#e3dfd5', 38, 220]} />
       <mesh material={skyMat} frustumCulled={false}>
-        <sphereGeometry args={[280, 20, 14]} />
+        <sphereGeometry args={[280, 18, 12]} />
       </mesh>
 
-      <hemisphereLight args={['#b3d4f7', '#968674', 1.05]} />
-      <directionalLight
-        position={[16, 20, 14]}
-        intensity={2.0}
-        color="#fff2d9"
-        castShadow
-        shadow-mapSize-width={512}
-        shadow-mapSize-height={512}
-        shadow-bias={-0.0005}
-        shadow-camera-left={-7}
-        shadow-camera-right={7}
-        shadow-camera-top={7}
-        shadow-camera-bottom={-2}
-        shadow-camera-near={2}
-        shadow-camera-far={44}
-      />
+      <hemisphereLight args={['#b3d4f7', '#968674', 1.1]} />
+      <directionalLight position={[16, 20, 14]} intensity={1.9} color="#fff2d9" />
       <directionalLight position={[-10, 8, -8]} intensity={0.55} color="#b7d2f5" />
 
       {CLOUDS.map((c, i) => (
