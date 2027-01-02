@@ -1,6 +1,5 @@
 import { ChangeEvent, FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import Logo from '../components/Logo'
-import LiveLogo from '../components/LiveLogo'
 import Notice from '../components/Notice'
 import Avatar from '../components/Avatar'
 import StatusDot from '../components/StatusDot'
@@ -1062,7 +1061,7 @@ export default function ChatShell() {
       <div className="flex min-h-0 flex-1">
         <aside className={`${active ? 'hidden' : 'relative flex'} w-full flex-col border-r border-navy-700 bg-navy-900 md:flex md:w-80`}>
           <header className="relative flex items-center gap-3 border-b border-navy-700 p-3">
-            <LiveLogo size={40} />
+            <span className="-m-2 shrink-0"><Logo size={56} /></span>
             <h1 className="min-w-0 flex-1 truncate text-xl font-bold tracking-tight text-gold-200">{brand.name}</h1>
             <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-600/20 px-3 py-1 text-xs text-emerald-300">
               <span className="h-2 w-2 rounded-full bg-emerald-400" />{Object.keys(pres.online).length} active
