@@ -1,6 +1,6 @@
 /* MER Munshi Chat service worker: opens the app offline, and shows message notifications
    (no message text is sent through push). */
-const CACHE = 'mmc-shell-v2'
+const CACHE = 'mmc-shell-v3'
 
 self.addEventListener('install', (e) => {
   self.skipWaiting()
@@ -15,6 +15,15 @@ self.addEventListener('activate', (e) => {
   })())
 })
 
+// Saves the page only after its script and style files are saved too, so the saved copy always opens
+async function saveShell(res) {
+  const cache = await caches.open(CACHE)
+  const html = await res.clone().text()
+  const files = html.match(/\/assets\/[^"']+/g) || []
+  await Promise.all(files.map(async (f) => { if (!(await cache.match(f))) await cache.add(f) }))
+  await cache.put('/', res)
+}
+
 // Only this site's own files are cached. Data from Supabase is never cached here.
 self.addEventListener('fetch', (e) => {
   const req = e.request
@@ -23,15 +32,18 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return
 
   if (req.mode === 'navigate') {
-    e.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone()
-          caches.open(CACHE).then((c) => c.put('/', copy))
-          return res
-        })
-        .catch(() => caches.match('/').then((r) => r || Response.error()))
-    )
+    // Newest page from the internet; if that takes more than 1.5 seconds, the saved one opens at once
+    const net = fetch(req).then((res) => {
+      if (res.ok) e.waitUntil(saveShell(res.clone()))
+      return res
+    })
+    e.waitUntil(net.catch(() => {}))
+    e.respondWith((async () => {
+      const saved = await caches.match('/')
+      if (!saved) return net.catch(() => Response.error())
+      const slow = new Promise((done) => setTimeout(() => done(saved), 1500))
+      return Promise.race([net.then((res) => (res.ok ? res : saved)).catch(() => saved), slow])
+    })())
     return
   }
 
