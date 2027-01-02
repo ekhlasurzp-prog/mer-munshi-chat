@@ -1,6 +1,6 @@
 import '@react-three/fiber'
-import { type MutableRefObject, useEffect, useMemo, useRef } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { type MutableRefObject, useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { UrbanTextureSet } from './proceduralTextures'
 import type { SimSnapshot } from './types'
@@ -37,7 +37,6 @@ const CLOUDS = [
   { x0: 12, y: 31, z: -125, w: 46, h: 20, v: 0.32 },
   { x0: 68, y: 22, z: -85, w: 32, h: 14, v: 0.55 },
   { x0: -18, y: 36, z: -150, w: 54, h: 22, v: 0.26 },
-  { x0: 42, y: 29, z: -110, w: 38, h: 16, v: 0.40 },
 ]
 
 export default function SkyAndAtmosphere({
@@ -47,7 +46,6 @@ export default function SkyAndAtmosphere({
   textures: UrbanTextureSet
   simRef: MutableRefObject<SimSnapshot>
 }) {
-  const { gl, scene } = useThree()
   const cloudRefs = useRef<(THREE.Mesh | null)[]>([])
   const sunDir = useMemo(() => new THREE.Vector3(24, 19, -28).normalize(), [])
 
@@ -62,36 +60,6 @@ export default function SkyAndAtmosphere({
       }),
     [sunDir]
   )
-
-  // Prompt #7: Environment map built from the sky & ground for realistic skin, eye, glass & puddle reflections
-  useEffect(() => {
-    const pmrem = new THREE.PMREMGenerator(gl)
-    pmrem.compileEquirectangularShader()
-    const envScene = new THREE.Scene()
-
-    const skyGeo = new THREE.SphereGeometry(40, 16, 12)
-    const envSky = new THREE.Mesh(skyGeo, skyMat)
-    envScene.add(envSky)
-
-    const groundGeo = new THREE.PlaneGeometry(80, 80)
-    const groundMat = new THREE.MeshBasicMaterial({ color: '#8f8472' })
-    const ground = new THREE.Mesh(groundGeo, groundMat)
-    ground.rotation.x = -Math.PI / 2
-    ground.position.y = -2
-    envScene.add(ground)
-
-    const rt = pmrem.fromScene(envScene, 0.04)
-    scene.environment = rt.texture
-
-    return () => {
-      scene.environment = null
-      rt.dispose()
-      pmrem.dispose()
-      skyGeo.dispose()
-      groundGeo.dispose()
-      groundMat.dispose()
-    }
-  }, [gl, scene, skyMat])
 
   useFrame(() => {
     const t = simRef.current.clock
@@ -109,27 +77,26 @@ export default function SkyAndAtmosphere({
     <>
       <fog attach="fog" args={['#e3dfd5', 38, 220]} />
       <mesh material={skyMat} frustumCulled={false}>
-        <sphereGeometry args={[320, 24, 16]} />
+        <sphereGeometry args={[280, 20, 14]} />
       </mesh>
 
-      {/* Warm afternoon sun + sky fill light (#1, #2, #3) */}
-      <hemisphereLight args={['#a9ccf2', '#8f806e', 0.85]} />
+      <hemisphereLight args={['#b3d4f7', '#968674', 1.05]} />
       <directionalLight
-        position={[18, 22, 12]}
-        intensity={2.2}
+        position={[16, 20, 14]}
+        intensity={2.0}
         color="#fff2d9"
         castShadow
-        shadow-mapSize-width={1024}
-        shadow-mapSize-height={1024}
-        shadow-bias={-0.0004}
-        shadow-camera-left={-9}
-        shadow-camera-right={9}
-        shadow-camera-top={8}
-        shadow-camera-bottom={-3}
+        shadow-mapSize-width={512}
+        shadow-mapSize-height={512}
+        shadow-bias={-0.0005}
+        shadow-camera-left={-7}
+        shadow-camera-right={7}
+        shadow-camera-top={7}
+        shadow-camera-bottom={-2}
         shadow-camera-near={2}
-        shadow-camera-far={48}
+        shadow-camera-far={44}
       />
-      <directionalLight position={[-12, 8, -10]} intensity={0.48} color="#b7d2f5" />
+      <directionalLight position={[-10, 8, -8]} intensity={0.55} color="#b7d2f5" />
 
       {CLOUDS.map((c, i) => (
         <mesh
