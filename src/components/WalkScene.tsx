@@ -22,15 +22,8 @@ class WebGLErrorBoundary extends Component<{ fallback: ReactNode; children: Reac
   }
 }
 
-function SimDriver({ advance, onFirstFrame }: { advance: (dt: number) => void; onFirstFrame: () => void }) {
-  const fired = useRef(false)
-  useFrame((_, delta) => {
-    advance(delta)
-    if (!fired.current) {
-      fired.current = true
-      onFirstFrame()
-    }
-  })
+function SimDriver({ advance }: { advance: (dt: number) => void }) {
+  useFrame((_, delta) => advance(delta))
   return null
 }
 
@@ -42,7 +35,6 @@ function SceneWorld({
   onHeartsToggle,
   onMissingModels,
   onContextLost,
-  onFirstFrame,
 }: {
   props: WalkSceneProps
   bubbleElRef: MutableRefObject<HTMLDivElement | null>
@@ -51,7 +43,6 @@ function SceneWorld({
   onHeartsToggle: (active: boolean) => void
   onMissingModels: (missing: string[]) => void
   onContextLost: () => void
-  onFirstFrame: () => void
 }) {
   const { simRef, advance } = useWalkStateMachine(props)
   const textures = useMemo(() => acquireUrbanTextures(), [])
@@ -59,7 +50,7 @@ function SceneWorld({
 
   return (
     <>
-      <SimDriver advance={advance} onFirstFrame={onFirstFrame} />
+      <SimDriver advance={advance} />
       <PerformanceManager onContextLost={onContextLost} />
       <CinematicCamera simRef={simRef} />
       <SkyAndAtmosphere textures={textures} simRef={simRef} />
@@ -82,14 +73,12 @@ export default function WalkScene(props: WalkSceneProps) {
   const [hearts, setHearts] = useState(false)
   const [missing, setMissing] = useState<string[]>([])
   const [lost, setLost] = useState(false)
-  const [ready, setReady] = useState(false)
 
   const bubbleElRef = useRef<HTMLDivElement | null>(null)
   const heartsElRef = useRef<HTMLDivElement | null>(null)
 
   const onMissingModels = useCallback((m: string[]) => setMissing(m), [])
   const onContextLost = useCallback(() => setLost(true), [])
-  const onFirstFrame = useCallback(() => setReady(true), [])
 
   const fallbackView = (
     <div className="grid h-full w-full place-items-center bg-[#dce3ec] p-4 text-center text-xs text-[#17264a]">
@@ -108,8 +97,7 @@ export default function WalkScene(props: WalkSceneProps) {
       ) : (
         <WebGLErrorBoundary fallback={fallbackView}>
           <Canvas
-            shadows
-            dpr={[1, 1.5]}
+            dpr={[1, 1.25]}
             camera={{ fov: 40, near: 0.2, far: 300, position: [0.65, 1.36, 3.25] }}
             gl={{
               antialias: true,
@@ -126,18 +114,9 @@ export default function WalkScene(props: WalkSceneProps) {
               onHeartsToggle={setHearts}
               onMissingModels={onMissingModels}
               onContextLost={onContextLost}
-              onFirstFrame={onFirstFrame}
             />
           </Canvas>
         </WebGLErrorBoundary>
-      )}
-
-      {!ready && !lost && (
-        <div className="pointer-events-none absolute inset-0 grid place-items-center bg-gradient-to-b from-[#9dc1eb]/85 via-[#dbe6f2]/85 to-[#87909d]/85">
-          <span className="rounded-full bg-white/85 px-4 py-1.5 text-xs font-medium text-[#17264a] shadow-sm">
-            Loading 3D scene...
-          </span>
-        </div>
       )}
 
       <DialogueDomLayer
