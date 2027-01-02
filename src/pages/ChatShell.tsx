@@ -1068,7 +1068,7 @@ export default function ChatShell() {
               <span className="h-2 w-2 rounded-full bg-emerald-400" />{Object.keys(pres.online).length} active
             </span>
             <button onClick={() => setTopMenu(!topMenu)} aria-label="More options"
-              className="px-2 text-2xl leading-none text-silver-100">&#8942;</button>
+              className="flex h-11 min-w-[44px] shrink-0 items-center justify-center text-2xl leading-none text-silver-100">&#8942;</button>
             {topMenu && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setTopMenu(false)} />
@@ -1216,7 +1216,7 @@ export default function ChatShell() {
           ) : active === OFFICIAL ? (
             <>
               <header className="flex items-center gap-3 border-b border-navy-700 bg-navy-900 p-3">
-                <button onClick={closePane} aria-label="Back to chats" className="px-2 text-xl text-gold-200 md:hidden">&larr;</button>
+                <button onClick={closePane} aria-label="Back to chats" className="flex h-11 min-w-[44px] shrink-0 items-center justify-center text-xl text-gold-200 md:hidden">&larr;</button>
                 <Logo size={36} />
                 <span className="flex min-w-0 flex-1 items-center gap-2 font-medium">
                   <span className="truncate">{brand.name}</span>
@@ -1241,7 +1241,7 @@ export default function ChatShell() {
           ) : chat ? (
             <>
               <header className="relative flex items-center gap-3 border-b border-navy-700 bg-navy-900 p-3">
-                <button onClick={closePane} aria-label="Back to chats" className="px-2 text-xl text-gold-200 md:hidden">&larr;</button>
+                <button onClick={closePane} aria-label="Back to chats" className="flex h-11 min-w-[44px] shrink-0 items-center justify-center text-xl text-gold-200 md:hidden">&larr;</button>
                 <Avatar path={chat.avatar} name={nameOf(chat)} size={36} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{nameOf(chat)}</span>
@@ -1252,7 +1252,7 @@ export default function ChatShell() {
                     </span>
                   )}
                 </span>
-                <button onClick={() => setMenu(!menu)} aria-label="Chat options" className="px-2 text-2xl leading-none text-silver-300">&#8942;</button>
+                <button onClick={() => setMenu(!menu)} aria-label="Chat options" className="flex h-11 min-w-[44px] shrink-0 items-center justify-center text-2xl leading-none text-silver-300">&#8942;</button>
                 {menu && (
                   <div className="absolute right-3 top-14 z-10 w-52 rounded-xl border border-navy-700 bg-navy-800 p-1 text-sm shadow-lg">
                     {f('nicknames') && chat.peerId && <button onClick={() => renamePeer(chat)} className="block w-full rounded-lg px-3 py-2 text-left active:bg-navy-700">Rename this person</button>}

@@ -135,7 +135,7 @@ export default function Profile() {
     <div className="leaf-bg min-h-full">
     <div className="mx-auto max-w-md space-y-4 px-4 pb-8 pt-3">
       <header className="flex items-center gap-2">
-        <a href="#/chat" aria-label="Back to chats" className="px-2 text-2xl text-gold-200">&larr;</a>
+        <a href="#/chat" aria-label="Back to chats" className="flex h-11 min-w-[44px] shrink-0 items-center justify-center text-2xl text-gold-200">&larr;</a>
         <h1 className="text-xl font-bold tracking-tight">Profile</h1>
       </header>
 

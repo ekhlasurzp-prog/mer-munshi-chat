@@ -256,7 +256,7 @@ export default function Random() {
       <div className="h-full overflow-y-auto bg-navy-950">
         {err && <Notice message={err} onClose={() => setErr('')} />}
         <header className="flex items-center gap-3 border-b border-navy-700 bg-navy-900 p-3">
-          <a href="#/chat" aria-label="Back" className="px-2 text-2xl text-silver-100">&larr;</a>
+          <a href="#/chat" aria-label="Back" className="flex h-11 min-w-[44px] shrink-0 items-center justify-center text-2xl text-silver-100">&larr;</a>
           <h1 className="flex-1 font-display text-lg text-gold-200">Random chat</h1>
           <span className="rounded-full bg-emerald-600/20 px-3 py-1 text-xs text-emerald-300">{active} active now</span>
         </header>
