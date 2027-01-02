@@ -12,14 +12,20 @@ import Splash from './components/Splash'
 import { supabase } from './lib/supabase'
 import { adminResetOpen, dropAdminReset } from './lib/adminReset'
 import { startPresence, stopPresence } from './lib/presence'
+import { readCache } from './lib/offline'
 
 // Simple hash routing keeps the project dependency-free for now.
 const route = () => window.location.hash.replace(/^#/, '') || '/'
-let splashShown = false // the intro plays once each time the app is opened
+// The intro video plays only the first time on a phone; after that the app opens straight away
+const INTRO = 'sj-intro-seen'
+let wantIntro = false
+try { wantIntro = !localStorage.getItem(INTRO) } catch { /* no storage: skip the intro */ }
+// Someone with saved chats goes straight to them, without waiting for the network
+if (route() === '/' && readCache() && !adminResetOpen() && !window.location.search) window.location.replace('#/chat')
 
 export default function App() {
   const [path, setPath] = useState(route())
-  const [splash, setSplash] = useState(!splashShown)
+  const [splash, setSplash] = useState(wantIntro)
   useEffect(() => {
     const on = () => setPath(route())
     window.addEventListener('hashchange', on)
@@ -69,7 +75,7 @@ export default function App() {
   return (
     <>
       {view}
-      {splash && <Splash onDone={() => { splashShown = true; setSplash(false) }} />}
+      {splash && <Splash onDone={() => { wantIntro = false; try { localStorage.setItem(INTRO, '1') } catch { /* ignore */ } setSplash(false) }} />}
     </>
   )
 }
