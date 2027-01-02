@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import LiveLogo from './LiveLogo'
 
 const BG = '#F4F7FF'
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
@@ -40,11 +39,6 @@ export default function Splash({ onDone }: { onDone: () => void }) {
       style={{ background: playing ? '#fdfdfd' : BG, opacity: fade ? 0 : 1, transition: 'opacity 300ms' }}
       className="fixed inset-0 z-50 flex items-center justify-center"
     >
-      {!playing && (
-        <div className="flex flex-col items-center gap-3">
-          <LiveLogo size={76} />
-        </div>
-      )}
       <video
         src="/splash.mp4"
         autoPlay
